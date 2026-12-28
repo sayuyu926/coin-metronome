@@ -180,7 +180,12 @@ const setMeter=m=>{st.meter=m;st.lv=[...METERS[m][0]];cell=0};
 
 /* sound */
 const audio=()=>{if(!ctx){ctx=new (window.AudioContext||webkitAudioContext)();out=ctx.createGain();out.gain.value=(st.vol/100)**2;out.connect(ctx.destination);mus=ctx.createGain();mus.gain.value=(st.mvol/100)**2;mus.connect(ctx.destination)}try{if(navigator.audioSession)navigator.audioSession.type=st.mix&&!song?'ambient':'playback'}catch{}return ctx.resume()};
-const hit=(t,l)=>{if(!l)return;if(st.tone=='coin'){const f=[1175,988,1047,1319][l==.5?0:l],v=(l==.5?.05:[0,.11,.16,.26][l]);[[f,0,.045],[f*1.5,.045,l==3?.2:.09]].forEach(([f,a,d])=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='square';o.frequency.value=f;g.gain.setValueAtTime(v,t+a);g.gain.exponentialRampToValueAtTime(.0006,t+a+d);o.connect(g).connect(out);o.start(t+a);o.stop(t+a+d+.01)});return}const o=ctx.createOscillator(),g=ctx.createGain(),[f,d,ty]={wood:[[620,760,900,1250],.06,'sine'],beep:[[700,880,1175,1760],.07,'square'],click:[[1500,1900,2400,3200],.018,'triangle']}[st.tone];
+/* coin: every beat shares one root (the song's tonic, or C), so only fifths and octaves are ever heard */
+const coin=(t,l)=>{const k=st.key<0?0:st.key%12,root=440*2**((84+k-(k>6?12:0)-69)/12),v=l==.5?.07:[0,.13,.2,.3][l];
+  const notes=l==3?[[1,0,.075],[2,.07,.42]]:l==2?[[1,0,.075],[2**(7/12),.07,.24]]:l==1?[[1,0,.13]]:[[.5,0,.06]];
+  const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=root*4;f.Q.value=.4;f.connect(out);
+  for(const [r,a,d] of notes)for(const [ty,m] of [['square',.45],['triangle',1]]){const o=ctx.createOscillator(),g=ctx.createGain(),s=t+a;o.type=ty;o.frequency.value=root*r;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v*m,s+.002);g.gain.exponentialRampToValueAtTime(.0004,s+d);o.connect(g).connect(f);o.start(s);o.stop(s+d+.01)}};
+const hit=(t,l)=>{if(!l)return;if(st.tone=='coin')return coin(t,l);const o=ctx.createOscillator(),g=ctx.createGain(),[f,d,ty]={wood:[[620,760,900,1250],.06,'sine'],beep:[[700,880,1175,1760],.07,'square'],click:[[1500,1900,2400,3200],.018,'triangle']}[st.tone];
   o.type=ty;o.frequency.setValueAtTime(f[l==.5?0:l],t);if(st.tone=='wood')o.frequency.exponentialRampToValueAtTime(f[l==.5?0:l]*.6,t+d);
   const v=(l==.5?.2:[0,.4,.65,1][l])*(ty=='square'?.35:1);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.001);g.gain.exponentialRampToValueAtTime(.0005,t+d);o.connect(g).connect(out);o.start(t);o.stop(t+d+.01)};
 let next=0,cell=0,sb=0,q=[],swing=0,shown=null;
