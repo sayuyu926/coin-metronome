@@ -43,7 +43,7 @@ const Scene = (() => {
   const tinted={};const tintCloud=(seed,col,key)=>{const k=seed+key;if(tinted[k])return tinted[k];const s=cloud(seed),[c,g]=mk(s.width,s.height);g.drawImage(s,0,0);g.globalCompositeOperation='multiply';g.fillStyle=css(col);g.fillRect(0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(s,0,0);const ks=Object.keys(tinted);if(ks.length>60)delete tinted[ks[0]];return tinted[k]=c};
 
   const Scene=canvas=>{ const g=canvas.getContext('2d',{alpha:false});let W=960,H=500,zoom=1,T=0,last=0,D=0,lastPos=null,pops=[],dust=[],fish=null,seen=-1,flash=0,nextFlash=6,wx=null,cloudA=0,sprites={},bgc={key:''},mir=null,mirg=null;
-    const fit=()=>{const w=canvas.parentElement.clientWidth;if(!w)return;zoom=w<600?.75:w>1900?1.5:1;const h=w<600?470:500,nw=Math.ceil(w/zoom);if(canvas.width!=nw||canvas.height!=h){canvas.width=W=nw;canvas.height=H=h}canvas.style.width=W*zoom+'px';canvas.style.height=H*zoom+'px';g.imageSmoothingEnabled=false};
+    const fit=()=>{const w=canvas.parentElement.clientWidth;if(!w)return;const p=canvas.parentElement.clientHeight||400;zoom=Math.max(w<700?.75:1,Math.ceil(p/540*4)/4);const h=Math.ceil(p/zoom),nw=Math.ceil(w/zoom);if(canvas.width!=nw||canvas.height!=h){canvas.width=W=nw;canvas.height=H=h}canvas.style.width=W*zoom+'px';canvas.style.height=H*zoom+'px';g.imageSmoothingEnabled=false};
     fit();const ro=new ResizeObserver(fit);ro.observe(canvas.parentElement);
     const R=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
     /* sprite sheets take on the colour of the light, a little less than the scenery so they stay readable */
@@ -58,7 +58,7 @@ const Scene = (() => {
     const castle=(col,off)=>{const x=Math.round(W*.62-off);g.fillStyle=col;[[0,60,150,120],[-14,20,34,160],[62,-18,40,200],[136,34,32,146]].forEach(([a,b,w,h])=>{g.fillRect(x+a,150+b,w,h);for(let i=0;i<w-4;i+=10)g.fillRect(x+a+i,143+b,6,8)});[[-14,20,34],[62,-18,40],[136,34,32]].forEach(([a,b,w])=>{for(let i=0;i<w/2+3;i++)g.fillRect(x+a-3+i,143+b-i*1.7,w+6-i*2,2)});g.fillRect(x+81,68,2,20);g.fillRect(x+83,68,14,7)};
 
     /* s: on,bpm,div,sub,lv,cell,n,frac,len,who,skin,focus,pet,place,hour,rise,set,weather,items,calm */
-    return (s,ms)=>{const dt=Math.min(.1,(ms-last)/1000||0);last=ms;if(!s.calm)T+=dt;const L=s.lv.length,bps=s.bpm/60,run=s.bpm>=125,pl=PLACE[s.place],G=H+pl.gy,beatPx=s.bpm<100?150:s.bpm<160?176:200,sp=beatPx/s.div;
+    return (s,ms)=>{const dt=Math.min(.1,(ms-last)/1000||0);last=ms;if(!s.calm)T+=dt;const L=s.lv.length,bps=s.bpm/60,run=s.bpm>=125,pl=PLACE[s.place],G=H+pl.gy,beatPx=s.bpm<80?152:s.bpm<125?118:s.bpm<160?146:180,sp=Math.max(beatPx/s.div,s.items=='note'?26+19*s.sub:48);
       const posn=s.on?s.n+s.frac:null;if(posn!=null&&lastPos!=null&&!s.calm){const q=posn-lastPos;if(q>0&&q<3)D+=q*sp}lastPos=posn;
       const beats=s.on?posn/s.div:0,hx=Math.round(W<700?Math.max(196,W*.4):Math.min(W*.36,430));
       // light
@@ -92,14 +92,17 @@ const Scene = (() => {
       if(s.on&&s.n!=seen){seen=s.n;const v=s.lv[s.cell];if(v)pops.push({t:0,y:s.items=='note'?G-(v==3?150:112):coinY(v),v,note:s.items=='note'});if(run&&!s.calm)for(let i=0;i<4;i++)dust.push({x:hx-24-rnd(seen+i)*20,t:-i*.03,k:rnd(i+seen)});if(v==3&&s.n&&s.place=='river'&&Math.floor(s.n/L)%4==0&&!s.calm)fish={t:0,x:W*.72}}
       // figures
       const toNext=(1-step)*s.len,since=step*s.len,nv=s.lv[(s.cell+1)%L],cv=s.lv[s.cell],air=Math.min(.34,.46/bps);const lift=(shift,ht)=>{if(!s.on||s.calm)return 0;let u=0;const k=(d,v)=>{const q=v==3?1:v==2&&s.div==1?.24:0;if(q&&Math.abs(d)<air)u=Math.max(u,(1-(d/air)**2)*ht*q)};k(toNext-shift,nv);k(since+shift,cv);return u};
-      const up=lift(0,58),pup=lift(-.1,34),ph=beats*(s.bpm<70?1:.5),fr=((Math.floor(ph*4+.5)%4)+4)%4,name=`chars/${s.who}${s.skin}${s.focus?1:0}`,ch=sheet(name,lt,lk)||sheet(`chars/${s.who}${s.skin}0`,lt,lk);
-      const cellX=!s.on?0:up>14?6:run?6+fr:2+fr,breath=!s.on&&!s.calm?Math.round(Math.sin(T*2.2)*.9+.9):0,px=hx-64,py=G-124-Math.round(up);
+      const up=lift(0,58),pup=lift(-.1,34),ph=beats*(s.bpm<80?1:.5),fr=((Math.floor(ph*4+.5)%4)+4)%4,name=`chars/${s.who}${s.skin}${s.focus?1:0}`,ch=sheet(name,lt,lk)||sheet(`chars/${s.who}${s.skin}0`,lt,lk);
+      const cellX=!s.on?0:up>14?6:run?6+fr:2+fr,breath=!s.on&&!s.calm?Math.round(Math.sin(T*2.2)*.9+.9):0,px=hx-64,stride=s.on&&!s.calm&&up<2?Math.abs(Math.sin(ph*TAU))*(run?4:1.5):0,py=G-124-Math.round(up+stride);
       const shadow=(x,w,u)=>{const k=1-u/110;g.fillStyle=`rgba(14,12,30,${.34*k})`;for(let y=-4;y<=4;y+=2){const q=Math.round(w*k*Math.sqrt(1-(y/5)**2)/2)*2;g.fillRect(Math.round(x-q),G+y,q*2,2)}};
       if(s.pet!='none'){const ps=sheet(s.pet,lt,lk);const long=!s.on&&T%30>16;if(ps){const pf=!s.on?(long?1:0):run||pup>8?(pup>8?3:fr%2?4:3):fr%2?4:2,qx=hx-118,bobp=s.on&&!s.calm?Math.abs(Math.sin(ph*TAU))*(run?5:2):0,br=!s.on&&!s.calm?(Math.sin(T*(long?1.4:2.4))>.3?1:0):0;shadow(qx,pf==3?44:32,pup);g.drawImage(ps,pf*128,0,128,96,qx-64,G-92-Math.round(pup+bobp)+2+br,128,96-br);if(long){g.fillStyle='#fff';for(let k=0;k<2;k++){const u=(T*.4+k*.5)%1,z=2,zx=qx+34+u*14,zy=G-54-u*26;g.globalAlpha=1-u;[[0,0,4],[3,1,1],[2,2,1],[1,3,1],[0,4,4]].forEach(([a,b,w])=>R('#fff',zx+a*z,zy+b*z,w*z,z))}g.globalAlpha=1}}}
-      dust=dust.filter(p=>(p.t+=dt)<.55);if(s.on)dust.forEach(p=>{if(p.t<0)return;p.x-=dt*bps*beatPx;const k=p.t/.55,z=Math.round((3+p.k*4)*(1-k)+1);g.globalAlpha=.75*(1-k);R(css(mix([226,208,176],lt,.25)),p.x,G-2-k*(10+p.k*10),z,z)});g.globalAlpha=1;
+      dust=dust.filter(p=>(p.t+=dt)<.55);if(s.on)dust.forEach(p=>{if(p.t<0)return;p.x-=dt*bps*sp*s.div;const k=p.t/.55,z=Math.round((3+p.k*4)*(1-k)+1);g.globalAlpha=.75*(1-k);R(css(mix([226,208,176],lt,.25)),p.x,G-2-k*(10+p.k*10),z,z)});g.globalAlpha=1;
       if(s.on&&s.bpm>=170&&!s.calm)for(let i=0;i<9;i++){const x=hx-60-((T*700+i*97)%360),w=26+rnd(i)*34;R(`rgba(255,255,255,${.16+rnd(i+2)*.3})`,x,G-114+i*12,w,2)}
       if(ch){shadow(hx,30,up);if(s.on)g.drawImage(ch,cellX*128,0,128,128,px,py,128,128);else{g.drawImage(ch,0,92,128,36,px,py+92,128,36);g.drawImage(ch,0,0,128,92,px,py+breath,128,92)}}
-      if(s.on&&s.bpm>=190&&!s.calm)for(let i=0;i<2;i++){const u=(T*1.9+i*.5)%1;g.globalAlpha=1-u;R('#d4f1ff',hx-34-u*16,py+22+i*12+u*8,3,5);R('#fff',hx-34-u*16,py+22+i*12+u*8,1,2)}g.globalAlpha=1;
+      /* sweat: drops fly back from the head, more of them when sprinting */
+      if(s.on&&s.bpm>=160&&!s.calm){const hard=s.bpm>=190,n=hard?8:3,drop=(x,y,k)=>{x=Math.round(x);y=Math.round(y);R('#1d4f86',x-1,y,k+2,k+1);R('#1d4f86',x,y-2,k,k+4);R('#1d4f86',x+(k>>1),y-4,2,3);R('#7fd0ff',x,y,k,k+1);R('#7fd0ff',x+(k>>1),y-2,1,2);R('#fff',x+1,y+1,1,2)};
+        for(let i=0;i<n;i++){const u=(T*(hard?1.9:1.3)+i/n+rnd(i)*.1)%1,c=Math.floor(T*(hard?1.9:1.3)+i/n+rnd(i)*.1),v=rnd(i*5+c),k=hard?6:4;g.globalAlpha=cl((1-u)*2.4);drop(hx-14-u*(46+v*34),py+26+v*22-Math.sin(u*Math.PI*.8)*(16+v*16)+u*u*26,k)}
+        g.globalAlpha=1;const u=(T*.8)%1;drop(hx+4,py+30+u*u*20,3)}g.globalAlpha=1;
       pops=pops.filter(p=>(p.t+=dt)<.5);pops.forEach(p=>{const k=p.t/.5,n=p.v==3?12:7;for(let i=0;i<n;i++){const a=i/n*TAU+p.v,r=8+k*(p.v==3?46:26),z=k<.5?3:2;g.globalAlpha=1-k;R(i%2?'#fff6cf':p.note?'#9fe0ea':'#ffcf4a',hx+Math.cos(a)*r,p.y+Math.sin(a)*r+k*k*16,z,z)}if(!p.note){g.globalAlpha=1-k;const c=coin(11,Math.floor(p.t*40)%8);if(k<.6)g.drawImage(c,Math.round(hx-c.width/2),Math.round(Math.min(p.y,G-142)-c.height/2-k*40))}g.globalAlpha=1});
       // river in front, reflecting everything above it
       if(s.place=='river'){const Y=H-62;if(!mir||mir.width!=W)[mir,mirg]=mk(W,130);mirg.drawImage(canvas,0,Y-126,W,126,0,0,W,126);for(let y=0;y<62;y+=2){const k=y/62,off=Math.round(Math.sin(y*.33+T*3)*(1+k*5)+Math.sin(y*.12-T*1.7)*2);const sy=121-Math.round(y*1.9);g.drawImage(mir,0,sy,W,2,off,Y+y,W,2);if(off>0)g.drawImage(mir,0,sy,off,2,0,Y+y,off,2);else if(off<0)g.drawImage(mir,W+off,sy,-off,2,W+off,Y+y,-off,2)}
