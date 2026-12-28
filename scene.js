@@ -43,6 +43,9 @@ const Scene = (() => {
   const tinted={};const tintCloud=(seed,col,key)=>{const k=seed+key;if(tinted[k])return tinted[k];const s=cloud(seed),[c,g]=mk(s.width,s.height);g.drawImage(s,0,0);g.globalCompositeOperation='multiply';g.fillStyle=css(col);g.fillRect(0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(s,0,0);const ks=Object.keys(tinted);if(ks.length>60)delete tinted[ks[0]];return tinted[k]=c};
 
   const Scene=canvas=>{ const g=canvas.getContext('2d',{alpha:false});let W=960,H=500,zoom=1,T=0,last=0,D=0,lastPos=null,pops=[],dust=[],fish=null,seen=-1,flash=0,nextFlash=6,wx=null,cloudA=0,sprites={},bgc={key:''},mir=null,mirg=null;
+    /* one drop, pixel by pixel in its own axis: a point that swells into a round end */
+    const CW=[0,2,14,8,2,10,8],sweat=(x0,y0,ang,dist,z)=>{const L=23*z,rr=6.8*z,c=Math.cos(ang),n=Math.sin(ang),x1=x0-c*dist,y1=y0+n*dist,at=(px,py)=>{const dx=px-x1,dy=py-y1,a=-dx*c+dy*n,b=dx*n+dy*c,q=L-rr;if(a<0)return 9;const w=a<q?rr*Math.pow(a/q,1.25):Math.sqrt(Math.max(0,rr*rr-(a-q)**2));return a>L?9:Math.abs(b)-w};
+      const cx=Math.round(x1-c*L/2),cy=Math.round(y1+n*L/2),m=Math.ceil(L*.75)+2;for(let y=cy-m;y<=cy+m;y++)for(let x=cx-m;x<=cx+m;x++){const v=at(x,y);let k='';if(v<=0)k=at(x-2,y-2)>0&&at(x+1,y+1)<0?'#d6f1ff':at(x+2,y+2)>0?'#2f8fe0':'#56b4f5';else if(at(x-1,y)<=0||at(x+1,y)<=0||at(x,y-1)<=0||at(x,y+1)<=0)k='#173f78';if(k){g.fillStyle=k;g.fillRect(x,y,1,1)}}};
     const fit=()=>{const w=canvas.parentElement.clientWidth;if(!w)return;const p=canvas.parentElement.clientHeight||400;zoom=Math.max(w<700?.75:1,Math.ceil(p/540*4)/4);const h=Math.ceil(p/zoom),nw=Math.ceil(w/zoom);if(canvas.width!=nw||canvas.height!=h){canvas.width=W=nw;canvas.height=H=h}canvas.style.width=W*zoom+'px';canvas.style.height=H*zoom+'px';g.imageSmoothingEnabled=false};
     fit();const ro=new ResizeObserver(fit);ro.observe(canvas.parentElement);
     const R=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
@@ -99,10 +102,9 @@ const Scene = (() => {
       dust=dust.filter(p=>(p.t+=dt)<.55);if(s.on)dust.forEach(p=>{if(p.t<0)return;p.x-=dt*bps*sp*s.div;const k=p.t/.55,z=Math.round((3+p.k*4)*(1-k)+1);g.globalAlpha=.75*(1-k);R(css(mix([226,208,176],lt,.25)),p.x,G-2-k*(10+p.k*10),z,z)});g.globalAlpha=1;
       if(s.on&&s.bpm>=170&&!s.calm)for(let i=0;i<9;i++){const x=hx-60-((T*700+i*97)%360),w=26+rnd(i)*34;R(`rgba(255,255,255,${.16+rnd(i+2)*.3})`,x,G-114+i*12,w,2)}
       if(ch){shadow(hx,30,up);if(s.on)g.drawImage(ch,cellX*128,0,128,128,px,py,128,128);else{g.drawImage(ch,0,92,128,36,px,py+92,128,36);g.drawImage(ch,0,0,128,92,px,py+breath,128,92)}}
-      /* sweat: drops fly back from the head, more of them when sprinting */
-      if(s.on&&s.bpm>=160&&!s.calm){const hard=s.bpm>=190,n=hard?8:3,drop=(x,y,k)=>{x=Math.round(x);y=Math.round(y);R('#1d4f86',x-1,y,k+2,k+1);R('#1d4f86',x,y-2,k,k+4);R('#1d4f86',x+(k>>1),y-4,2,3);R('#7fd0ff',x,y,k,k+1);R('#7fd0ff',x+(k>>1),y-2,1,2);R('#fff',x+1,y+1,1,2)};
-        for(let i=0;i<n;i++){const u=(T*(hard?1.9:1.3)+i/n+rnd(i)*.1)%1,c=Math.floor(T*(hard?1.9:1.3)+i/n+rnd(i)*.1),v=rnd(i*5+c),k=hard?6:4;g.globalAlpha=cl((1-u)*2.4);drop(hx-14-u*(46+v*34),py+26+v*22-Math.sin(u*Math.PI*.8)*(16+v*16)+u*u*26,k)}
-        g.globalAlpha=1;const u=(T*.8)%1;drop(hx+4,py+30+u*u*20,3)}g.globalAlpha=1;
+      /* sweat, comic style: big drops behind the head, pointed end towards it, thrown back on every beat */
+      if(s.on&&s.bpm>=160&&!s.calm){const hard=s.bpm>=190,u=beats%1,fl=Math.sin(Math.min(1,u*1.25)*Math.PI*.5)*12,f=Math.floor(beats)%2;g.globalAlpha=cl((1.06-u)*3);
+        for(const [ang,d,z] of hard?[[-.72,0,1.1],[-.12,4,1.25],[.46,0,1.05]]:[[-.5,0,1],[.16,2,1]])sweat(hx-32-(CW[s.who]||0),py+36,ang+(f?.07:-.07),2+d+fl,z);g.globalAlpha=1}
       pops=pops.filter(p=>(p.t+=dt)<.5);pops.forEach(p=>{const k=p.t/.5,n=p.v==3?12:7;for(let i=0;i<n;i++){const a=i/n*TAU+p.v,r=8+k*(p.v==3?46:26),z=k<.5?3:2;g.globalAlpha=1-k;R(i%2?'#fff6cf':p.note?'#9fe0ea':'#ffcf4a',hx+Math.cos(a)*r,p.y+Math.sin(a)*r+k*k*16,z,z)}if(!p.note){g.globalAlpha=1-k;const c=coin(11,Math.floor(p.t*40)%8);if(k<.6)g.drawImage(c,Math.round(hx-c.width/2),Math.round(Math.min(p.y,G-142)-c.height/2-k*40))}g.globalAlpha=1});
       // river in front, reflecting everything above it
       if(s.place=='river'){const Y=H-62;if(!mir||mir.width!=W)[mir,mirg]=mk(W,130);mirg.drawImage(canvas,0,Y-126,W,126,0,0,W,126);for(let y=0;y<62;y+=2){const k=y/62,off=Math.round(Math.sin(y*.33+T*3)*(1+k*5)+Math.sin(y*.12-T*1.7)*2);const sy=121-Math.round(y*1.9);g.drawImage(mir,0,sy,W,2,off,Y+y,W,2);if(off>0)g.drawImage(mir,0,sy,off,2,0,Y+y,off,2);else if(off<0)g.drawImage(mir,W+off,sy,-off,2,W+off,Y+y,-off,2)}
