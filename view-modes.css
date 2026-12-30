@@ -3,10 +3,10 @@ body.basic #side { display:none !important }
 body.basic #app {
   grid-template-columns:minmax(0,1fr);
   height:auto;
-  min-height:calc(100dvh - 76px);
+  min-height:calc(100vh - 76px);min-height:calc(100dvh - 76px);
 }
 body.basic #left { min-height:inherit }
-body.basic #stage { flex:1 0 auto;min-height:260px;height:clamp(260px,53dvh,680px) }
+body.basic #stage { flex:1 0 auto;min-height:260px;height:clamp(260px,53vh,680px);height:clamp(260px,53dvh,680px) }
 body.basic .deck {
   grid-template-columns:minmax(0,1fr);
   justify-items:center;
@@ -30,26 +30,26 @@ body.basic #basicRhythm {text-align:center}
 #basicSession { display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px 12px;border:1px solid var(--rule);background:var(--well);padding:8px 12px;font-size:14px}
 #basicSession button{min-height:36px;padding:4px 9px;font-size:14px}
 #basicStatus{text-align:center}
-#basicLookDialog{width:min(680px,calc(100vw - 24px));max-height:calc(100dvh - 28px);padding:16px 18px;overflow:auto}
+#basicLookDialog{width:min(680px,calc(100vw - 24px));max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);padding:16px 18px;overflow:auto}
 .look-dialog-heading{display:flex;gap:12px;align-items:center;justify-content:space-between;position:sticky;top:-16px;padding:8px 0 12px;background:var(--panel);z-index:4}
 .look-dialog-heading h2{margin:0;font-size:21px}
 #basicLookDialog #p-look { padding:4px 0 14px;display:block!important }
 #basicLookDialog #p-look[hidden]{display:block!important}
 .view-actions{display:flex;gap:8px;align-items:center;flex:none}
 .view-actions>button{white-space:nowrap}
-body.basic.wide #stage {height:calc(100dvh - 140px);min-height:320px;flex:none}
+body.basic.wide #stage {height:calc(100vh - 140px);height:calc(100dvh - 140px);min-height:320px;flex:none}
 @media (max-width:1250px) {
  body.basic .main #play,body.basic .main #tap{flex:0 1 200px}
 }
 @media (max-width:900px){
  body.basic #app,body.basic #left{min-height:0}
- body.basic #stage{height:clamp(240px,48dvh,520px);flex:none}
+ body.basic #stage{height:clamp(240px,48vh,520px);height:clamp(240px,48dvh,520px);flex:none}
  body.basic .deck{padding:14px 18px 20px}
- body.basic.wide #stage{height:68dvh}
+ body.basic.wide #stage{height:68vh;height:68dvh}
 }
 @media (max-width:560px){
  body.basic .deck{gap:10px;padding:12px 12px 16px}
- body.basic #stage{height:clamp(215px,40dvh,380px);min-height:0}
+ body.basic #stage{height:clamp(215px,40vh,380px);height:clamp(215px,40dvh,380px);min-height:0}
  body.basic #bpm{font-size:51px}
  body.basic #bpm.precise{font-size:38px}
  body.basic .deck>.main{gap:8px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -63,3 +63,24 @@ body.basic.wide #stage {height:calc(100dvh - 140px);min-height:320px;flex:none}
  .look-dialog-heading{top:-12px}
 }
 @media(max-width:360px){body.basic .quick{grid-template-columns:minmax(0,1fr)}}
+
+/* Keep the original advanced layout usable where dynamic viewport units are
+   unavailable; these override only the corresponding unsupported declarations. */
+@supports not (height:100dvh){
+  body:not(.basic):not(.wide) #app{height:calc(100vh - 64px)}
+  body:not(.basic).wide #stage{height:calc(100vh - 210px)}
+  @media(max-width:900px){
+    body:not(.basic):not(.wide) #app{height:auto}
+    body:not(.basic).wide #stage{height:68vh}
+  }
+}
+
+/* Advanced accents are clickable; use a touch-sized multirow layout when
+   there are many beats. Basic indicators keep their compact appearance.
+   The plain flex fallback remains usable on browsers without :has(). */
+@media(max-width:520px){
+  body:not(.basic) #cells{flex-wrap:wrap}
+  body:not(.basic) #cells button{min-width:44px;min-height:44px}
+  body:not(.basic) #cells:has(button:nth-child(9)){grid-template-columns:repeat(auto-fit,minmax(44px,1fr))}
+  body:not(.basic) #cells:has(button:nth-child(9)) button{min-height:44px}
+}

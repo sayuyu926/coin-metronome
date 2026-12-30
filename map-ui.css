@@ -38,10 +38,15 @@
 .rm-plot{position:relative;border:1px solid var(--rule);height:70px;background:var(--well);overflow:hidden;margin-top:8px}
 .rm-strip{position:absolute;inset:0;display:flex;align-items:flex-end;overflow:hidden}
 .rm-root .rm-block{position:relative;flex-grow:1;flex-shrink:1;min-width:0;height:100%;border:0;border-right:1px solid var(--rule);box-shadow:none;background:transparent;display:flex;justify-content:center;align-items:flex-end;overflow:hidden;padding:0 0 3px;color:var(--on);font:12px/1.2 Cubic,"PingFang TC",sans-serif;isolation:isolate}
-.rm-root .rm-block::before{content:"";position:absolute;bottom:0;left:0;right:0;height:var(--rm-height,60%);z-index:-1;background:#d2a44d;border-top:2px solid #b9761f}
+.rm-root .rm-block::before{content:"";position:absolute;bottom:0;left:0;right:0;height:var(--rm-height,60%);min-height:20px;z-index:-1;background:#d2a44d;border-top:2px solid #b9761f}
 .rm-root .rm-block[data-band="1"]::before{background:#7fa590;border-top-color:#4a795b}
+/* Fixed light-green/purple bars need their own dark label colours. The
+   playing bar uses the selected theme accent and matching text instead. */
+.rm-root .rm-block[data-band="1"]{color:#18241c}
 .rm-root .rm-block[data-band="2"]::before{background:#b2a0d0;border-top-color:#8e76b3}
-.rm-root .rm-block.rm-playing::before{background:var(--gold);border-top-color:var(--goldlo)}
+.rm-root .rm-block[data-band="2"]{color:#251d33}
+.rm-root .rm-block.rm-playing::before{background:var(--gold);border-top-color:var(--goldlo);box-shadow:inset 0 0 0 2px var(--on)}
+.rm-root .rm-block.rm-playing{color:var(--on)}
 .rm-root .rm-block:focus-visible{outline:2px solid var(--act);outline-offset:-2px;z-index:2}
 .rm-playhead{position:absolute;left:0;top:0;bottom:0;background:var(--act);width:2px;transform:translateX(-1px);pointer-events:none;z-index:3}
 .rm-ticks{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
@@ -50,7 +55,7 @@
 .rm-action-row>button{flex:1 1 auto}
 .rm-empty{border:1px dashed var(--trim);padding:10px;margin-top:10px;display:grid;gap:8px}
 .rm-empty button{justify-self:start}
-.rm-list{display:grid;gap:8px;max-height: min(46dvh,470px);overflow-y:auto;margin-top:10px;padding:2px 3px 2px 1px;scrollbar-width:thin}
+.rm-list{display:grid;gap:8px;max-height:min(46vh,470px);max-height:min(46dvh,470px);overflow-y:auto;margin-top:10px;padding:2px 3px 2px 1px;scrollbar-width:thin}
 .rm-segment{border:1px solid var(--rule);background:var(--well);padding:8px;display:grid;gap:7px}
 .rm-segment.rm-active{border-color:var(--act);box-shadow:inset 3px 0 var(--act);padding-left:10px}
 .rm-seg-head{align-items:flex-start}
