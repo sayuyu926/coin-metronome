@@ -1,4 +1,4 @@
-/* End-to-end checks in real Chromium: upload path and smart-follow.   node tests/browser-audio.cjs [upload|errors|live|follow|states|mic|views]
+/* End-to-end checks in real Chromium: upload path and smart-follow.   node tests/browser-audio.cjs [upload|errors|live|follow|states|mic|views|i18n|eggs]
    Needs playwright; ffmpeg is optional (MP3/M4A). The YouTube player and the shared tab are stand-ins that play
    original synthesized pulses, so this does NOT prove anything about the real YouTube site. */
 'use strict';
@@ -57,8 +57,9 @@ const tab=({pcm,sr,mode})=>{
     const p=await open(),before=await settings(p),junk=path.join(TMP,'x.mp3');fs.writeFileSync(junk,'not audio');
     await p.setInputFiles('#file',junk);await until(p,async()=>/讀不出/.test(await say(p)));ok('unreadable file: message, settings kept',/讀不出/.test(await say(p))&&await settings(p)===before,await say(p));
     const mute=wav('silent.wav',new Float32Array(8000*20),8000);await p.setInputFiles('#file',mute);await until(p,async()=>(await rows(p)).length);const q=(await rows(p))[0];ok('silent file: low confidence shown',/需核對/.test(q.note),q.note+' / '+await say(p));
-    const c=await open(),long=build([P(120,'4/4',4,600)],{sr:11025}),lf=wav('long.wav',long.samples,11025);await c.evaluate(()=>0);await c.setInputFiles('#file',lf);
-    ok('cancel appears',await until(c,()=>c.isVisible('.rm-progress button')));await until(c,async()=>/逐段/.test(await c.textContent('.rm-progress p')));await c.click('.rm-progress button');await c.waitForTimeout(400);
+    const c=await open(),long=build([P(120,'4/4',4,600)],{sr:11025}),lf=wav('long.wav',long.samples,11025);// pressed inside the page the moment the analysis itself starts: a click from here can come after a fast machine is done
+    const pressed=c.evaluate(()=>new Promise(r=>{const b=document.querySelector('.rm-progress button'),m=new MutationObserver(()=>{if(/逐段/.test(document.querySelector('.rm-progress p').textContent)){m.disconnect();const seen=b.offsetWidth>0&&!b.disabled;b.click();r(seen)}});m.observe(document.querySelector('.rm-progress'),{subtree:true,childList:true,characterData:true,attributes:true})}));await c.setInputFiles('#file',lf);
+    ok('cancel appears',await pressed);await c.waitForTimeout(400);
     ok('cancel: settings kept, no timeline',await settings(c)===before&&!(await rows(c)).length&&/已取消/.test(await say(c)),await settings(c)+' / '+await say(c));
     const t0=Date.now();await c.setInputFiles('#file',lf);await until(c,async()=>(await rows(c)).length,40000);ok('retry after cancel, 20 min file',(await rows(c)).length===1,Date.now()-t0+'ms '+show(await rows(c)));
     const h=await open(),huge=wav('huge.wav',new Float32Array(3000*60*61),3000);await h.setInputFiles('#file',huge);await until(h,async()=>/太長/.test(await say(h)));ok('61 min file refused before decoding',/60 分鐘/.test(await say(h))&&await settings(h)===before,await say(h));
@@ -155,6 +156,41 @@ const tab=({pcm,sr,mode})=>{
     const c=build([P(100,'4/4',4,60)],{lead:0}),b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+wav('mic.wav',c.samples,c.sr)+'%noloop']});
     try{const x=await b.newContext({permissions:['microphone']}),p=watch(await x.newPage()),e=p.errors;await x.route(u=>!u.href.startsWith(URL0)&&/^http/.test(u.href),r=>r.abort());await p.addInitScript(()=>localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'map',recent:[],realt:false,realw:false}));await p.goto(URL0);await p.waitForTimeout(400);
       await p.click('[data-mode=smart]');await p.click('text=麥克風跟拍');ok('microphone API: tempo and meter',await until(p,async()=>/^100 4\/4/.test(await settings(p)),30000),await settings(p)+' / '+await status(p)+' '+show(await rows(p)));await p.click('text=停止跟拍');ok('microphone released',!await p.evaluate(()=>RhythmLive.active)&&!e.length,e.join())}finally{await b.close()}
+  },
+  async i18n(){ // four languages: same page, same settings, no text left behind
+    const LANGS=['zh-Hant','en','ja','de'],PHONE={viewport:{width:390,height:844},hasTouch:true,isMobile:true},pick=(p,l)=>p.selectOption('#lang',l);
+    const left=p=>p.evaluate(()=>{const o=[],H=/\p{Script=Han}/u,skip=e=>!e||e.closest('[translate=no],[data-user],script,style');const w=document.createTreeWalker(document.body,5);for(let n;n=w.nextNode();){if(n.nodeType===3){if(H.test(n.data.replace(/[“„](開始|靜音)[”“]/,''))&&!skip(n.parentElement))o.push(n.data.trim())}else for(const a of ['title','aria-label','placeholder','alt'])if(H.test(n.getAttribute(a)||'')&&!skip(n))o.push(a+': '+n.getAttribute(a))}return o});
+    const missing=p=>p.evaluate(()=>[...I18n.missing]),kept=p=>p.evaluate(()=>{const {coins,...s}=JSON.parse(localStorage.metro1);return JSON.stringify(s)});
+    const box=p=>p.evaluate(()=>{const r=document.getElementById('lang').getBoundingClientRect();return [r.x,r.y+scrollY].map(Math.round).join()});
+    const fits=p=>p.evaluate(()=>{const o=[];if(document.documentElement.scrollWidth>innerWidth)o.push('page '+document.documentElement.scrollWidth);for(const e of document.querySelectorAll('button,label,h1,h2,h3,.hud b,#sky,legend'))if(e.offsetWidth&&getComputedStyle(e).display!=='inline'&&e.scrollWidth>e.clientWidth+2)o.push(e.textContent.trim().slice(0,30));return o});
+    await Promise.all([...LANGS.flatMap(l=>[[l,'desktop',{}],[l,'phone',PHONE]]).map(async([l,size,o])=>{
+        const p=await open(null,o),n=l+' '+size+': ',at=[],bad=[],old=await kept(p);await pick(p,l);
+        for(const lv of ['basic','adv']){await p.click(`#level [data-l=${lv}]`);await p.waitForTimeout(100);at.push(await box(p));bad.push(...await fits(p));if(lv==='basic'){await p.click('#basicLook');bad.push(...await fits(p));await p.click('#basicLookClose')}
+          else for(const t of ['sync','look','map','file']){if(await p.getAttribute(`[data-tab=${t}]`,'aria-expanded')!=='true')await p.click(`[data-tab=${t}]`);await p.waitForTimeout(60);bad.push(...await fits(p))}}
+        await p.click('#themeBtn');bad.push(...await fits(p));await p.click('#themeClose');
+        ok(n+'menu in the same place in both views',at[0]===at[1],at.join(' / '));ok(n+'nothing cut off or too wide',!bad.length,bad.join(' | '));
+        const rest=/en|de/.test(l)?await left(p):[],m=await missing(p);ok(n+'everything translated',!rest.length&&!m.length,[...rest,...m].join(' | ').slice(0,300));
+        ok(n+'page language and settings',await p.evaluate(()=>document.documentElement.lang)===l&&await kept(p)===old);
+        await p.reload();await p.waitForTimeout(400);ok(n+'remembered after reopening',await p.inputValue('#lang')===l&&await p.evaluate(()=>document.documentElement.lang)===l);
+        await pick(p,'zh-Hant');ok(n+'back to the original',/^金幣節拍器/.test(await p.title())&&await p.textContent('h1')==='金幣節拍器'&&await p.textContent('#play')==='開始')}),
+      (async()=>{const p=await open(null,{locale:'de-DE'});ok('Traditional Chinese first, whatever the browser speaks',await p.inputValue('#lang')==='zh-Hant'&&await p.textContent('h1')==='金幣節拍器')})(),
+      (async()=>{ // switching while the metronome runs: not one click moves
+        const p=await open();await p.evaluate(()=>{window.hits=[];const s=OscillatorNode.prototype.start;OscillatorNode.prototype.start=function(t){hits.push([t,this.context.currentTime]);return s.call(this,t)}});await p.selectOption('#tone','beep');await p.selectOption('#meter','4/4');await p.fill('#bpm','150');await p.press('#bpm','Enter');
+        const old=await kept(p);await p.click('#play');for(let i=0;i<12;i++){await p.waitForTimeout(350);await pick(p,LANGS[(i+1)%4])}
+        const h=await p.evaluate(()=>hits),d=h.slice(1).map((x,i)=>x[0]-h[i][0]),off=Math.max(...d.map(x=>Math.abs(x-.4)));ok('12 switches while playing: every click on time',h.length>9&&off<1e-6&&h.every(x=>x[0]>=x[1]),h.length+' clicks, largest error '+(off*1e3).toFixed(4)+' ms');
+        await pick(p,'en');ok('still playing, same settings',await p.textContent('#play')==='Stop'&&await kept(p)===old,await p.textContent('#play'));await p.click('#play')})(),
+      (async()=>{ // names people typed, links and files stay the same in every language; messages follow
+        const p=await open();await p.selectOption('#meter','6/8');await p.fill('#bpm','88');await p.press('#bpm','Enter');await p.click('#save');await p.fill('#sname','開始');await p.click('#skeep');await p.click('#sclose');
+        await p.click('[data-tab=map]');await p.click('text=載入測試範例');await until(p,async()=>(await rows(p)).length>1);await p.fill('#rm-name','靜音');await p.click('text=儲存到本機');
+        const seen=[],links=[],json=[];for(const l of LANGS){await pick(p,l);seen.push(await p.textContent('#recent option:nth-child(2)')+'/'+await p.textContent('#rm-saved option:nth-child(2)'));
+          await p.click('#save');await p.fill('#sname','開始');await p.click('#sshare');links.push(await p.inputValue('#slink'));await p.click('#sclose');json.push(await p.evaluate(()=>localStorage.getItem(Object.keys(localStorage).find(k=>/map|timeline/i.test(k)))));
+          if(l!=='zh-Hant'){const x=l==='ja'?[]:await left(p),m=await missing(p);ok(l+': analysed song and messages translated',!x.length&&!m.length,[...x,...m].join(' | ').slice(0,300))}}
+        ok('names are never translated',seen.every(s=>/^開始/.test(s)&&/\/靜音/.test(s)),seen.join(' | '));ok('share links and saved timelines are identical',new Set(links).size===1&&new Set(json).size===1&&!!json[0],links[0]);
+        const q=await open();await q.evaluate(()=>localStorage.setItem('coin-metronome:lang:v1','de'));await q.goto(links[0]);await q.reload();await q.waitForTimeout(500);ok('a link from another language opens',await q.textContent('#gname')==='開始'&&/96 BPM, 4\/4/.test(await q.textContent('#gsum'))&&!/\p{Script=Han}/u.test(await q.textContent('#gsum')),await q.textContent('#gsum'));await q.click('#guse');ok('and applies',/^96 4\/4/.test(await settings(q)),await settings(q));
+        const junk=path.join(TMP,'i18n.mp3');fs.writeFileSync(junk,'not audio');const err=[];for(const l of ['en','ja','de']){await pick(p,l);await p.setInputFiles('#file',junk);await until(p,async()=>/MP3/.test(await say(p)));err.push(await say(p));await p.setInputFiles('#file',[])}await pick(p,'zh-Hant');err.push(await say(p));
+        ok('error message in each language',/No sound/.test(err[0])&&/再生できません/.test(err[1])&&/kein Ton/.test(err[2])&&/讀不出/.test(err[3]),err.join(' | '));
+        const asked=[];p.on('dialog',d=>{asked.push(d.message());d.dismiss()});await pick(p,'de');await p.click('text=Zeitleiste leeren');ok('the browser question too',asked.length===1&&/Wirklich leeren/.test(asked[0]),asked.join());
+        const r=await rows(p);await p.fill('.rm-segment:nth-child(2) input:nth-of-type(1)',String(r[1].start)).catch(()=>{});await p.focus('#rm-name');await p.fill('#rm-name','Mein 速度');await pick(p,'en');ok('text being typed is left alone',await p.inputValue('#rm-name')==='Mein 速度')})()]);
   }};
   // an unknown name, a group without a single check, or an error on ANY page is a failure
   if(only&&!Object.hasOwn(T,only)){console.error('unknown group '+only+'; use '+Object.keys(T).join(' | '));bad++}
