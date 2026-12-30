@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="zh-Hant"><head><meta charset="utf-8">
-<title>金幣節拍器</title>
+<title>金幣節拍器｜第二階段智慧跟拍測試版</title>
 <meta name="claude:search" content="A detailed pixel-art metronome in Traditional Chinese for playing along with YouTube. Six characters (explorer, traveller, fox, photographer, star apprentice, raccoon) walk or run at the tempo through a forest, a medieval street or a riverside, with day, night and weather, collecting a coin or note on every beat. Tap four beats to align; set tempo, meter, accents and key. Also: 節拍器, tap tempo, retro game.">
 <meta name="description" content="像素風節拍器：和 YouTube 影片同步，角色跟著速度走、跑、跳，場景有真實的日夜和天氣。">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -81,22 +81,84 @@ dialog{width:min(460px,calc(100vw - 28px));background:var(--panel);color:var(--i
 @media(max-width:1250px) and (min-width:901px){#app{grid-template-columns:minmax(0,1fr) 360px}.deck{grid-template-columns:minmax(0,1fr)}.speed,.main{grid-column:1/-1}.main .big,#tap,#play{flex:1}}
 @media(max-width:900px){#app{grid-template-columns:minmax(0,1fr);height:auto;min-height:0}#stage,.wide #stage{flex:none;height:250px;min-height:0}.wide #stage{height:68dvh}#side{border-left:0;border-top:2px solid var(--edge);overflow:visible}.speed,.main{grid-column:1/-1}#tap,#play{flex:1}.deck{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:520px){h1{font-size:18px}.top{padding:7px 10px;gap:8px}.songbar{flex:1 1 100%;gap:6px}.top{flex-wrap:wrap}#level{margin:0 0 0 auto}#stage{height:220px}#result{margin-inline:14px}.songbar button,.songbar select{font-size:15px;padding-inline:8px}.hud{font-size:15px;top:8px;left:8px;right:8px}.hud>div{padding:3px 8px 4px;gap:9px}#zoom{top:46px;right:8px}.deck{padding:9px 12px 12px;gap:8px}#bpm{font-size:46px}.num{gap:4px;margin:0;flex:none}#play{min-width:0;font-size:20px;padding-inline:6px}#tap{min-width:7em;padding-inline:4px;font-size:15px}.quick{grid-template-columns:repeat(6,minmax(0,1fr))}.quick label{grid-column:span 2}.quick .tone,.quick .vol{grid-column:span 3}.basic .quick label{grid-column:span 2}.basic .quick.has4 label{grid-column:span 3}#level{min-height:44px}#level span{padding:0 7px;font-size:15px}.pane{padding:14px 14px 22px}.msg{padding:0 14px}#who{grid-template-columns:repeat(3,1fr)}.pair{grid-template-columns:minmax(0,1fr)}#facts b{font-size:16px}}
-</style></head><body>
-<header class="top"><h1>金幣節拍器</h1><button id="level" aria-label="切換基本版或進階版"><span data-l="basic">基本</span><span data-l="adv">進階</span></button><div class="songbar"><select id="recent" aria-label="記住的歌"></select><button class="y" id="save">記住／分享</button></div></header>
+
+/* Phase 1 — keep the original pixel controls, add precise entry and meter tools. */
+.num{align-items:center;gap:5px;flex:none;margin-right:4px}
+#bpmunit{font:26px/1 "Noto Music","Segoe UI Symbol","Arial Unicode MS",serif;white-space:nowrap;flex:none}
+.note-eq{font-size:16px;color:var(--mute)}
+.bpm-caption{font-size:14px;margin-left:2px;align-self:flex-end;padding-bottom:8px;color:var(--mute)}
+#bpm{width:3.35ch;min-width:3.35ch;max-width:3.35ch;padding:0 0 3px;appearance:textfield;-moz-appearance:textfield;outline-offset:2px;background:transparent;border:0;border-bottom:2px dashed var(--trim);border-radius:0;text-align:center;line-height:1.1;font-size:58px;color:var(--ink);font-variant-numeric:tabular-nums}
+#bpm::-webkit-inner-spin-button,#bpm::-webkit-outer-spin-button{appearance:none;-webkit-appearance:none;margin:0}
+#bpm:hover{background:var(--field)}#bpm:focus{background:var(--field);border-bottom-style:solid}#bpm:disabled{opacity:.65}
+.steps button{touch-action:none;user-select:none;-webkit-user-select:none}
+.quick{grid-template-columns:repeat(auto-fit,minmax(110px,1fr));align-items:end}
+.quick label{min-width:0}
+.quick select{width:100%;text-overflow:ellipsis}
+.custom-meter{margin:0;padding:7px 10px 10px;border:1px solid var(--rule);background:var(--well);min-width:0}
+.custom-meter legend{padding:0 5px;color:var(--mute);font:14.5px Cubic,"PingFang TC","Microsoft JhengHei",sans-serif}
+.custom-meter-fields{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1.4fr) auto;gap:8px;align-items:end}
+.custom-meter-fields label{margin:0;font-size:14.5px;color:var(--mute)}
+.custom-meter-fields select{height:44px;color:var(--ink);padding:0 6px}
+.custom-slash{height:44px;display:grid;place-items:center;color:var(--mute);font-size:20px}
+#customApply{white-space:nowrap;padding-inline:10px}
+#cells button[data-boundary="1"]:not(:first-child),#cells button.group-start:not(:first-child){margin-inline-start:5px}
+@media(max-width:520px){
+  #bpmunit{font-size:22px}.note-eq{font-size:15px}#bpm{font-size:46px}.bpm-caption{font-size:12px;padding-bottom:6px}.num{gap:3px}
+  .quick,.basic .quick{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .quick label,.quick .tone,.quick .vol,.basic .quick label,.basic .quick.has4 label{grid-column:span 1}
+  .quick select{font-size:15px}
+  #cells:has(button:nth-child(9)){display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+  #cells:has(button:nth-child(13)){grid-template-columns:repeat(8,minmax(0,1fr))}
+  #cells:has(button:nth-child(9)) button{height:38px}
+  #cells:has(button:nth-child(9)) button[data-boundary="1"],#cells:has(button:nth-child(9)) button.group-start{margin-inline-start:0}
+  .custom-meter-fields{grid-template-columns:minmax(0,1fr) auto minmax(0,1.4fr)}
+  #customApply{grid-column:1/-1}
+}
+@media(max-width:440px){
+  .main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .num{grid-column:1/-1;justify-content:center;margin:0}
+  #play,#tap{min-width:0;width:100%}
+}
+
+#bpm.precise{font-size:43px;width:5.7ch;min-width:5.7ch;max-width:5.7ch}@media(max-width:520px){#bpm.precise{font-size:36px}}
+/* Let full musical subdivision names remain legible in advanced mode. */
+body:not(.basic) .quick{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:1250px) and (min-width:521px){body:not(.basic) .quick{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:520px){body:not(.basic) .quick{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.tabs{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:380px){.tabs button{font-size:12px;padding-inline:2px}}
+.phase-link{margin-top:10px;width:100%;min-height:40px;font-size:14px}
+</style><link rel="stylesheet" href="map-ui.css"><link rel="stylesheet" href="view-modes.css"><link rel="stylesheet" href="theme-ui.css"></head><body class="basic">
+<header class="top"><h1>金幣節拍器</h1><div id="level" role="group" aria-label="節拍器版本"><button type="button" data-l="basic" aria-pressed="true" class="sel">基本</button><button type="button" data-l="adv" aria-pressed="false">進階</button></div><div class="view-actions"><button type="button" id="basicLook" class="bas">角色場景</button><button type="button" id="themeBtn">配色</button></div><div class="songbar adv"><select id="recent" aria-label="記住的歌"></select><button class="y" id="save">記住／分享</button></div></header>
 <main id="app">
 <div id="left">
 <div id="stage"><canvas id="scene" role="img" aria-label="角色在風景中跟著節拍前進，點一下開始或停止"></canvas><div class="hud px"><div><span id="purse"><canvas class="disc" id="disc" width="20" height="20"></canvas><b id="coins">0</b></span><b id="gait">休息中</b></div><div id="sky"></div></div><button id="zoom" aria-pressed="false">放大場景</button></div>
 <section class="deck" aria-label="節拍器">
-<div class="main"><div class="num"><span id="bpm" class="px">92</span><span class="px">BPM</span></div><button class="y" id="play">開始</button><button id="tap">跟著點 4 下</button></div>
-<div class="speed"><div class="steps"><button data-d="-5">−5</button><button data-d="-1">−1</button></div><input type="range" id="tempo" min="30" max="300" step="1" aria-label="速度"><div class="steps"><button data-d="1">＋1</button><button data-d="5">＋5</button></div></div>
-<div id="cells"></div>
-<div class="quick"><label class="bas">幾拍一組<select id="group"></select></label><label class="adv">拍號<select id="meter"></select></label><label id="subl">細分<select id="sub"><option value="1">不細分</option><option value="2">分 2 下</option><option value="3">分 3 下</option><option value="4">分 4 下</option></select></label><label class="adv">調性<select id="key"></select></label><label class="tone">音色<select id="tone"><option value="coin">金幣聲</option><option value="wood">木魚</option><option value="beep">電子嗶聲</option><option value="click">短促滴答</option></select></label><label class="vol">音量<input type="range" id="vol" min="0" max="100"></label></div>
+<div class="main"><div class="num"><span id="bpmunit" aria-hidden="true">♩</span><span class="note-eq" aria-hidden="true">=</span><input id="bpm" class="px" type="number" min="20" max="300" step="0.01" value="92" inputmode="decimal" aria-label="速度 BPM（可直接輸入）" title="點擊數字輸入 BPM"><span class="px bpm-caption">BPM</span></div><button class="y" id="play">開始</button><button id="tap">跟著點 4 下</button></div>
+<div class="speed"><div class="steps"><button data-d="-5">−5</button><button data-d="-1">−1</button></div><input type="range" id="tempo" min="20" max="300" step="1" aria-label="速度"><div class="steps"><button data-d="1">＋1</button><button data-d="5">＋5</button></div></div>
+<div id="cells" role="group" aria-label="節拍指示"></div>
+<div class="quick">
+<label class="bas">拍號<select id="group" aria-label="基本拍號"></select></label>
+<label class="adv">拍號<select id="meter" aria-label="進階拍號"></select></label>
+<label class="adv" id="groupingWrap">節奏分組<select id="grouping" aria-label="節奏分組"></select></label>
+<label class="adv">主拍單位<select id="beatunit" aria-label="BPM 主拍音符單位"></select></label>
+<label id="subl" class="adv">細分<select id="sub" aria-label="細分節拍"><option value="0">只打大拍</option><option value="1" selected>每格一音（不細分）</option><option value="2">每格分 2 下</option><option value="3">每格分 3 下</option><option value="4">每格分 4 下</option></select></label>
+<label class="adv">調性<select id="key"></select></label>
+<label class="tone">音色<select id="tone"><option value="coin">金幣聲</option><option value="wood">木魚</option><option value="beep">電子嗶聲</option><option value="click">短促滴答</option></select></label>
+<label class="vol">音量<input type="range" id="vol" min="0" max="100"></label></div>
+<fieldset id="customMeter" class="custom-meter adv" hidden>
+<legend>自訂拍號</legend>
+<div class="custom-meter-fields"><label>每小節音符數<select id="customNum" aria-label="自訂拍號分子"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4" selected>4</option><option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option><option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option><option value="13">13</option><option value="14">14</option><option value="15">15</option><option value="16">16</option></select></label><span class="custom-slash" aria-hidden="true">/</span><label>音符單位<select id="customDen" aria-label="自訂拍號分母"><option value="2">2（二分）</option><option value="4" selected>4（四分）</option><option value="8">8（八分）</option><option value="16">16（十六分）</option><option value="32">32（三十二分）</option></select></label><button id="customApply" class="y">套用自訂</button></div>
+</fieldset>
 <div class="keyrow" id="keyrow"><div id="scale" class="px"></div><button id="chord">主和弦</button></div>
-<p id="unit" class="small"></p>
+<p id="unit" class="small adv"></p>
+<p id="basicRhythm" class="small bas" hidden></p>
+<div id="basicSession" class="bas" hidden><span id="basicSessionText" role="status"></span><button type="button" id="basicSessionBack">進階設定</button><button type="button" id="basicSolo" title="解除音樂同步，保留分析時間軸；之後可重新載入原音檔或影片" hidden>僅用節拍器</button><button type="button" id="basicLiveStop" hidden>停止聆聽</button><button type="button" id="basicCancel" hidden>取消分析</button></div>
+<p id="basicStatus" class="small bas" role="status" hidden></p>
 </section></div>
 <aside id="side">
 <div id="video" hidden><div id="yp"></div></div>
-<div class="tabs" role="group" aria-label="設定"><button data-tab="sync" aria-expanded="true">找歌同步</button><button data-tab="file" aria-expanded="false">音檔錄音</button><button data-tab="look" aria-expanded="false">角色場景</button></div>
+<div class="tabs" role="group" aria-label="設定"><button data-tab="sync" aria-expanded="true">找歌同步</button><button data-tab="file" aria-expanded="false">音檔錄音</button><button data-tab="look" aria-expanded="false">角色場景</button><button data-tab="map" aria-expanded="false">分析時間軸</button></div>
 <div class="msg"><p id="status" class="status" role="status"></p><button id="cancel" hidden>取消</button></div>
 <section id="result" hidden><div id="song"></div><div id="facts"></div><p class="small" id="note"></p><p class="small" id="src"></p><div class="row"><button class="y" id="useit" hidden>套用聽到的拍子</button><button id="half">減半</button><button id="dbl">加倍</button><button id="undo">復原</button></div></section>
 <section class="pane" id="p-sync">
@@ -104,11 +166,11 @@ dialog{width:min(460px,calc(100vw - 28px));background:var(--panel);color:var(--i
 <div class="row" id="noembed" hidden><a class="btn" id="yt" href="https://www.youtube.com/" target="_blank" rel="noopener">開啟 YouTube</a></div>
 <div id="cands"></div>
 <div id="ytx" hidden><div class="row"><label for="rate" style="margin:0">影片速度</label><select id="rate" style="width:auto"><option value="0.5">0.5 倍</option><option value="0.75">0.75 倍</option><option value="1" selected>原速</option><option value="1.25">1.25 倍</option></select><button id="info">查歌曲資料</button><button id="yclose">關閉影片</button></div></div>
-<h2>自動聽</h2><div class="row"><button id="hear">麥克風聽 20 秒</button><button id="tabhear" hidden>直接聽這個分頁</button></div><p class="small">播放音樂時使用，會自動找出速度並對齊拍子<span class="adv">，也會推測拍號和調性</span>。</p>
+<button class="phase-link y" id="mapLinkSync">智慧跟拍／樂曲時間軸</button><h2>自動聽（20 秒）</h2><div class="row"><button id="hear">麥克風聽 20 秒</button><button id="tabhear" hidden>直接聽這個分頁</button></div><p class="small">播放音樂時使用，會自動找出速度並對齊拍子<span class="adv">，也會推測拍號和調性</span>。</p>
 <div class="adv"><h2>找拍號</h2><div class="row"><button id="bar">只點每小節第一拍</button></div><p class="small">先對好速度，再連點 3 個第一拍，就能算出一小節幾拍。</p></div>
 <details><summary>沒對準時微調</summary><div class="row"><button id="one">第一拍按這裡</button><button id="early">提早一點</button><button id="late">延後一點</button><button id="sh1">第一拍往後一拍</button><button id="shh">移動半拍</button></div></details>
 </section>
-<section class="pane" id="p-file" hidden><div class="row"><button id="pick">上傳音檔分析</button><button id="mic">錄 20 秒來分析</button></div><p class="small">自動找出速度、拍號和調性，音檔還能和節拍器同步播放。聲音只在你的裝置上分析。</p>
+<section class="pane" id="p-file" hidden><div class="row"><button id="pick">上傳音檔分析</button><button id="mic">錄 20 秒來分析</button></div><p class="small">分析整首樂曲的速度與拍號變化，並可同步播放。聲音只在你的裝置上分析。<button class="phase-link" id="mapLinkFile">開啟分析模式與時間軸</button></p>
 <input type="file" id="file" accept="audio/*,video/mp4" hidden>
 <section id="player" hidden><div class="row"><button class="y" id="both">音樂和節拍器一起播</button><span id="time2"></span></div>
 <input type="range" id="seek" min="0" max="1" step="0.1" value="0" aria-label="播放位置">
@@ -125,14 +187,17 @@ dialog{width:min(460px,calc(100vw - 28px));background:var(--panel);color:var(--i
 <p class="small" id="wxnote" style="margin-top:8px"></p>
 <label class="sw"><input type="checkbox" id="items">收集金幣（關閉後改成音符和休止符）</label>
 <div class="row" id="resetrow" style="margin-top:8px"><button id="reset">金幣歸零</button></div>
-</section>
+</section><section class="pane" id="p-map" hidden><div id="map-ui"></div></section>
 </aside></main>
+<dialog id="basicLookDialog" aria-labelledby="basicLookTitle">
+<div class="look-dialog-heading"><h2 id="basicLookTitle">角色場景</h2><button id="basicLookClose" type="button">完成</button></div>
+<div id="basicLookBody"></div></dialog>
 <dialog id="dlg" aria-labelledby="dlgt"><h2 id="dlgt">記住／分享</h2><label for="sname">歌名</label><input id="sname" maxlength="80" autocomplete="off"><p id="ssum" class="small"></p>
 <div class="row"><button class="y big" id="skeep">記住這首歌</button><button class="big" id="sshare">分享給好友</button></div>
 <div id="slinkbox" hidden><label for="slink">分享連結</label><input id="slink" readonly></div><p class="status" id="smsg" role="status"></p>
 <div class="row end"><button id="sdel" hidden>刪除這首</button><button id="sclose">關閉</button></div></dialog>
 <dialog id="got" aria-labelledby="gott"><h2 id="gott">收到分享的節拍設定</h2><p id="gname" style="font-size:19px"></p><p id="gsum" class="small"></p><div class="row" style="margin-top:16px"><button class="y big" id="guse">套用</button><button class="big" id="gno">不用了</button></div></dialog>
-<script src="scene.js"></script>
+<script src="scene.js"></script><script src="analysis-v2.js"></script><script src="timeline-core.js"></script><script src="live-follow.js"></script><script src="map-ui.js"></script>
 <script id="dsp">
 function analyze(x,sr){
   const fft=(re,im)=>{const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
@@ -186,53 +251,121 @@ function analyze(x,sr){
 <script>
 {
 const $=i=>document.getElementById(i),SVG='http://www.w3.org/2000/svg';
-const METERS={'1/4':[[3],1],'2/4':[[3,1],1],'3/4':[[3,1,1],1],'4/4':[[3,1,2,1],1],'5/4':[[3,1,1,2,1],1],'6/4':[[3,1,1,2,1,1],1],'7/4':[[3,1,1,2,1,2,1],1],'5/8':[[3,1,1,2,1],2],'6/8':[[3,1,1,2,1,1],3],'7/8':[[3,1,2,1,2,1,1],2],'9/8':[[3,1,1,2,1,1,2,1,1],3],'12/8':[[3,1,1,2,1,1,2,1,1,2,1,1],3]};
+/* Rhythm model: lv represents denominator-note slots; unit is one BPM pulse; sub=0 means group starts only. */
+const METERS={'free':[[1],1],'1/4':[[3],1],'2/4':[[3,1],1],'3/4':[[3,1,1],1],'4/4':[[3,1,2,1],1],'2/2':[[3,1],1],'3/8':[[3,1,1],1],'5/4':[[3,1,1,2,1],1],'6/4':[[3,1,1,2,1,1],1],'7/4':[[3,1,1,2,1,2,1],1],'5/8':[[3,1,1,2,1],2],'6/8':[[3,1,1,2,1,1],3],'7/8':[[3,1,2,1,2,1,1],2],'8/8':[[3,1,1,2,1,1,2,1],1],'9/8':[[3,1,1,2,1,1,2,1,1],3],'12/8':[[3,1,1,2,1,1,2,1,1,2,1,1],3]};
+const METER_PRESETS=Object.keys(METERS), DEN_NAMES={2:'二分音符',4:'四分音符',8:'八分音符',16:'十六分音符',32:'三十二分音符'};
+const UNIT_INFO={w:[1,'全音符','𝅝'],h:[1/2,'二分音符','𝅗𝅥'],q:[1/4,'四分音符','♩'],dq:[3/8,'附點四分音符','♩.'],e:[1/8,'八分音符','♪'],s:[1/16,'十六分音符','𝅘𝅥𝅯'],t:[1/32,'三十二分音符','𝅘𝅥𝅰'],dh:[3/4,'附點二分音符','𝅗𝅥.'],de:[3/16,'附點八分音符','♪.']};
+const unitName=u=>UNIT_INFO[u]?.[1]||UNIT_INFO.q[1],unitSymbol=u=>UNIT_INFO[u]?.[2]||UNIT_INFO.q[2],validUnit=u=>typeof u=='string'&&Object.hasOwn(UNIT_INFO,u);
+const meterParts=m=>m==='free'?[1,4]:/^([1-9]|1[0-6])\/(2|4|8|16|32)$/.test(m||'')?m.split('/').map(Number):null;
+const meterGroups=m=>{const p=meterParts(m);if(!p)return [1];const [n,d]=p;
+  if(m==='free'||n<=3)return Array(n).fill(1);
+  if(n===5)return[3,2];if(n===7)return d===4?[3,2,2]:[2,2,3];if(n===8&&d>=8)return[3,3,2];
+  if(d>=8&&n%3===0)return Array(n/3).fill(3);
+  if(d>=8&&n>=4){const a=[];let h=n;while(h>3){a.push(2);h-=2}if(h)a.push(h);return a}
+  return Array(n).fill(1)};
+const groupOptions=m=>{const p=meterParts(m);if(!p)return [[1]];const [n,d]=p,a=meterGroups(m),sets=[a,Array(n).fill(1)];
+  if(n===3)sets.push([3]);if(n===4)sets.push([2,2]);if(n===5)sets.push([2,3],[3,2]);if(n===6)sets.push([3,3],[2,2,2]);if(n===7)sets.push([2,2,3],[2,3,2],[3,2,2]);if(n===8)sets.push([2,2,2,2],[3,3,2],[3,2,3],[2,3,3]);
+  if(n>8){for(const k of [2,3,4])if(n%k===0)sets.push(Array(n/k).fill(k));if(new Set(a).size>1)for(let i=1;i<a.length;i++)sets.push(a.slice(i).concat(a.slice(0,i)))}
+  return [...new Map(sets.map(g=>[g.join('+'),g])).values()]};
+const validGroups=(m,g)=>!!meterParts(m)&&Array.isArray(g)&&g.length>0&&g.every(v=>Number.isInteger(v)&&v>0&&v<=16)&&g.reduce((a,b)=>a+b,0)===meterParts(m)[0];
+const groupStarts=g=>{let k=0;return g.map(v=>{const n=k;k+=v;return n})};
+const levelsFor=(m,g)=>{const [n]=meterParts(m),starts=groupStarts(g);return Array.from({length:n},(_,i)=>m==='free'?1:i===0?3:starts.length!==n&&starts.includes(i)?2:m==='4/4'&&i===2?2:1)};
+const defaultUnit=m=>{const p=meterParts(m);if(!p)return 'q';const[n,d]=p;if(d===2)return'h';if(d===4)return'q';if(d===8)return [6,9,12].includes(n)?'dq':'e';if(d===16)return's';return't'};
+const legacyUnit=m=>['5/8','7/8'].includes(m)?'q':defaultUnit(m);
+const ensureMeter=m=>{const p=meterParts(m);if(!p)return false;if(!Object.hasOwn(METERS,m))METERS[m]=[levelsFor(m,meterGroups(m)),1];return true};
+const beatLen=()=>st.meter==='free'?1:UNIT_INFO[st.unit][0]*meterParts(st.meter)[1];
+const divisions=()=>Math.max(1,st.sub);
+const isGroupStart=i=>groupStarts(st.groups).includes(i);
+const pulseLevel=i=>st.sub===0&&!isGroupStart(i)?0:st.lv[i];
+const unitOptions=()=>st.meter==='free'?['q']:Object.keys(UNIT_INFO);
+const okLv=(m,l)=>ensureMeter(m)&&Array.isArray(l)&&l.length===meterParts(m)[0]&&l.every(v=>[0,1,2,3].includes(v));
+const normalizeRhythm=s=>{s.unit=s.meter==='free'?'q':validUnit(s.unit)?s.unit:legacyUnit(s.meter);s.groups=validGroups(s.meter,s.groups)?[...s.groups]:meterGroups(s.meter);s.sub=[0,1,2,3,4].includes(s.sub)?s.sub:1;return s};
+const snapSettings=()=>({bpm:st.bpm,meter:st.meter,lv:[...st.lv],key:st.key,sub:st.sub,tone:st.tone,unit:st.unit,groups:[...st.groups]});
 const KN=['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'],KM=['C','C#','D','Eb','E','F','F#','G','G#','A','Bb','B'];
 const zh=n=>(n[1]=='b'?'降 ':n[1]=='#'?'升 ':'')+n[0],keyName=k=>k<0?'未設定':k<12?zh(KN[k])+' 大調':zh(KM[k-12])+' 小調';
-const def={bpm:92,meter:'4/4',lv:[3,1,2,1],sub:1,tone:'coin',vol:80,who:1,skin:0,face:'auto',pet:'cat',place:'river',realt:true,time:'day',realw:true,wxm:'clear',loc:null,pos:null,wx:null,items:'coin',tab:'sync',level:'basic',coins:0,mvol:80,mix:false,key:-1,recent:[]};
+const def={bpm:92,meter:'4/4',lv:[3,1,2,1],unit:'q',groups:[1,1,1,1],sub:1,tone:'coin',vol:80,who:1,skin:0,face:'auto',pet:'cat',place:'river',realt:true,time:'day',realw:true,wxm:'clear',loc:null,pos:null,wx:null,items:'coin',tab:'sync',level:'basic',coins:0,mvol:80,mix:false,key:-1,recent:[]};
 let song=null,src=null,t0=0,fine=0,pos=0,mus;let st={...def},before=null,res=null,playing=false,ctx,out,sample=null,job=null,cancelJob=null;
-const load=o=>{if(!o||typeof o!='object')return;const s={...def,...o};if(!METERS[s.meter]||!Array.isArray(s.lv)||s.lv.length!=METERS[s.meter][0].length)return;s.bpm=lim(s.bpm);if(!o.level)s.level='adv';if(!Array.isArray(s.recent))s.recent=[];s.who=s.who=='girl'?2:s.who=='boy'?1:+s.who>=1&&+s.who<=6?+s.who:1;st=s};
-const lim=b=>Math.min(300,Math.max(30,Math.round(+b*100)/100||92));
+const load=o=>{if(!o||typeof o!='object')return;const s={...def,...o};if(!okLv(s.meter,s.lv))return;normalizeRhythm(Object.assign(s,{unit:o.unit,groups:o.groups}));s.bpm=lim(s.bpm);if(!['basic','adv'].includes(o.level))s.level='basic';if(!Array.isArray(s.recent))s.recent=[];s.who=s.who=='girl'?2:s.who=='boy'?1:+s.who>=1&&+s.who<=6?+s.who:1;st=s};
+const lim=b=>Math.min(300,Math.max(20,Number.isFinite(+b)?Math.round(+b*100)/100:92));
 const keep=()=>{try{localStorage.setItem('metro1',JSON.stringify(st))}catch{}window.claude?.hot?.snapshot?.(()=>({st,res,q:$('q').value}))};
 
-$('meter').innerHTML=Object.keys(METERS).map(m=>`<option>${m}</option>`).join('');
+let editingCustom=false;
+const drawRhythm=()=>{
+ const [n,d]=meterParts(st.meter),grouped=st.groups.some(x=>x>1),meters=METER_PRESETS.includes(st.meter)?METER_PRESETS:[...METER_PRESETS,st.meter];
+ const sel=$('meter'),mk=(value,label)=>{const el=document.createElement('option');el.value=value;el.textContent=label;return el};
+ const meterLabels=m=>m==='free'?'自由拍':m;
+ sel.replaceChildren(...meters.map(m=>mk(m,meterLabels(m))),mk('custom','＋ 自訂拍號'));
+ sel.value=editingCustom?'custom':st.meter;
+ $('customMeter').hidden=!editingCustom;
+ const u=$('beatunit');u.replaceChildren(...unitOptions().map(v=>mk(v,unitSymbol(v)+' '+unitName(v))));u.value=st.unit;
+ $('bpmunit').textContent=unitSymbol(st.unit);
+ $('bpmunit').title='每分鐘 '+unitName(st.unit)+' 的數量';
+ const g=$('grouping'),choices=groupOptions(st.meter);if(!choices.some(v=>v.join('+')===st.groups.join('+')))choices.push(st.groups);
+ g.replaceChildren(...choices.map(v=>mk(v.join('+'),v.join(' + '))));g.value=st.groups.join('+');
+ $('groupingWrap').hidden=choices.length<2;
+ const sub=$('sub'),count=st.groups.length,den=DEN_NAMES[d]||'音符';
+ const ls=[mk(1,den+'（'+n+' 下／小節）'),mk(2,(DEN_NAMES[d*2]||'二等分')+'（'+n*2+' 下）'),mk(3,'三等分（'+n*3+' 下）'),mk(4,'四等分（'+n*4+' 下）')];
+ if(grouped||st.sub===0)ls.unshift(mk(0,'只打大拍（'+count+' 下／小節）'));
+ sub.replaceChildren(...ls);sub.value=st.sub;
+ const unitCells=beatLen(),barPulses=n/unitCells,fmt=x=>Number(x.toFixed(2)).toString();
+ $('unit').textContent=(st.meter==='free'?'自由拍・連續等速':unitName(st.unit)+' = '+fmt(st.bpm)+' BPM・每小節 '+fmt(barPulses)+(st.unit==='dq'&&st.groups.every(g=>g===3)?' 大拍':' 個 BPM 單位'))+'・'+(st.sub===0?count:n*divisions())+' 個節拍位置'+(rt()!=1?'・影片 '+rt()+' 倍速，實際 '+Math.round(st.bpm*rt())+' BPM':'');
+};
 $('key').innerHTML='<option value="-1">未設定</option>'+[...Array(24)].map((_,k)=>`<option value="${k}">${keyName(k)}</option>`).join('');
-const draw=()=>{const [,div]=METERS[st.meter];
-  $('bpm').textContent=Math.round(st.bpm);drawLook();$('tempo').value=st.bpm;$('unit').textContent=`${div==3?'一拍是附點四分音符':''}${rt()!=1?`${div==3?'，':''}影片 ${rt()} 倍速，實際 ${Math.round(st.bpm*rt())} BPM`:''}`;
-  $('meter').value=st.meter;$('sub').value=st.sub;$('tone').value=st.tone;$('vol').value=st.vol;$('key').value=st.key;
+const draw=()=>{
+  if(document.activeElement!==$('bpm'))$('bpm').value=st.bpm;$('bpm').classList.toggle('precise',!Number.isInteger(st.bpm));drawLook();$('tempo').value=st.bpm;drawRhythm();
+  $('tone').value=st.tone;$('vol').value=st.vol;$('key').value=st.key;
   
-  const w=['靜音','弱','中','強'];$('cells').innerHTML=st.lv.map((l,i)=>`<button data-i="${i}" class="${l?'':'off'}" aria-label="第 ${i+1} 格，${w[l]}"><i style="--h:${[0,28,60,100][l]}%"></i></button>`).join('');
+  const w=['靜音','弱','中','強'];$('cells').innerHTML=st.lv.map((l,i)=>'<button data-i="'+i+'" class="'+(pulseLevel(i)?'':'off')+'" data-boundary="'+(isGroupStart(i)?1:0)+'" data-group="'+(groupStarts(st.groups).filter(x=>x<=i).length-1)+'" aria-label="第 '+(i+1)+' 格，'+w[l]+(st.sub===0&&!isGroupStart(i)?'（僅大拍時不播放）':'')+'"><i style="--h:'+([0,28,60,100][l])+'%"></i></button>').join('');
   $('scale').innerHTML=st.key<0?'':scale(st.key).map(n=>`<span>${n.replace('b','♭').replace('#','♯')}</span>`).join('');$('chord').disabled=st.key<0;
   drawSongs();$('video').hidden=noEmbed||!Y;drawLevel();$('unit').hidden=!$('unit').textContent;
-  if(out)out.gain.value=(st.vol/100)**2;if(mus)mus.gain.value=(st.mvol/100)**2;$('mvol').value=st.mvol;$('cvol').value=st.vol;$('mix').checked=st.mix;$('player').hidden=!song;$('coins').textContent='×'+st.coins;for(const e of [$('tempo'),$('tap'),$('bar'),$('one'),...document.querySelectorAll('.steps button')])e.disabled=!!src;showRes();if(Y)regrid();keep()};
+  if(out)out.gain.value=phaseLiveMute?0:(st.vol/100)**2;if(mus)mus.gain.value=(st.mvol/100)**2;$('mvol').value=st.mvol;$('cvol').value=st.vol;$('mix').checked=st.mix;$('player').hidden=!song;$('coins').textContent='×'+st.coins;for(const e of [$('tempo'),$('bpm'),$('tap'),$('bar'),$('one')])e.disabled=!!src;for(const b of document.querySelectorAll('.steps button'))b.disabled=!!src||(+b.dataset.d<0?st.bpm<=20:st.bpm>=300);showRes();if(Y&&!phaseApplying)regrid();keep()};
 const scale=k=>{const minor=k>11,n=(minor?KM[k-12]:KN[k]),L='CDEFGAB',base=[0,2,4,5,7,9,11],iv=minor?[0,2,3,5,7,8,10]:[0,2,4,5,7,9,11],l=L.indexOf(n[0]);return iv.map((v,i)=>{const j=(l+i)%7,d=((k%12+v-base[j]+18)%12)-6;return L[j]+(d<0?'b'.repeat(-d):'#'.repeat(d))})};
-const setMeter=m=>{st.meter=m;st.lv=[...METERS[m][0]];cell=0};
+const rhythmSafe=()=>st.bpm*beatLen()*divisions()*rt()/60<=80;
+const denseMessage=()=>say('目前速度與細分過密，請降低 BPM、選較短的 BPM 音符單位或減少細分。',1);
+const rhythmChanged=(reset=false)=>{if(!ctx||!playing)return;if(!rhythmSafe()){stop();denseMessage();return}cancelHits();q=[];
+ if(src){sync();return}if(Y){ySync();return}const now=ctx.currentTime,len=60/st.bpm/beatLen(),frac=last?Math.max(0,Math.min(1,(now-V.t)/V.len)):0,div=divisions();
+ if(reset||shown==null){cell=sb=0;next=now+Math.max(.035,last?(1-frac)*len:.04);return}
+ sb=Math.floor(frac*div)+1;cell=mod(shown,st.lv.length);let delta=(sb/div-frac)*len;
+ if(sb>=div){sb=0;cell=(cell+1)%st.lv.length}
+ next=now+Math.max(.035,delta);
+};
+const tempoChanged=()=>rhythmChanged();
+const setMeter=m=>{if(!ensureMeter(m))return false;const oldUnit=st.unit;st.meter=m;st.unit=defaultUnit(m);if(src)st.bpm=lim(st.bpm*UNIT_INFO[oldUnit][0]/UNIT_INFO[st.unit][0]);st.groups=meterGroups(m);st.lv=[...METERS[m][0]];if(st.sub===0&&!st.groups.some(x=>x>1))st.sub=1;cell=sb=0;editingCustom=false;rhythmChanged(true);return true};
+const setUnit=u=>{if(!validUnit(u)||st.meter==='free')return;if(src)st.bpm=lim(st.bpm*UNIT_INFO[st.unit][0]/UNIT_INFO[u][0]);st.unit=u;rhythmChanged()};
+const setSubdivision=n=>{if(![0,1,2,3,4].includes(n))return;st.sub=n;sb=0;rhythmChanged()};
+const setGrouping=g=>{if(!validGroups(st.meter,g))return;st.groups=[...g];st.lv=levelsFor(st.meter,g);rhythmChanged(true)};
+
 
 /* sound */
-const audio=()=>{if(!ctx){ctx=new (window.AudioContext||webkitAudioContext)();out=ctx.createGain();out.gain.value=(st.vol/100)**2;out.connect(ctx.destination);mus=ctx.createGain();mus.gain.value=(st.mvol/100)**2;mus.connect(ctx.destination)}try{if(navigator.audioSession)navigator.audioSession.type=st.mix&&!song?'ambient':'playback'}catch{}return ctx.resume()};
+const scheduledHits=new Set();
+const trackHit=(o,t)=>{const a={o,t};scheduledHits.add(a);o.onended=()=>scheduledHits.delete(a)};
+const cancelHits=(all=false)=>{if(!ctx)return;for(const a of scheduledHits)if(all||a.t>ctx.currentTime){try{a.o.stop(ctx.currentTime)}catch{}scheduledHits.delete(a)}};
+const audio=()=>{if(!ctx){ctx=new (window.AudioContext||webkitAudioContext)();out=ctx.createGain();out.gain.value=phaseLiveMute?0:(st.vol/100)**2;out.connect(ctx.destination);mus=ctx.createGain();mus.gain.value=(st.mvol/100)**2;mus.connect(ctx.destination)}try{if(navigator.audioSession)navigator.audioSession.type=st.mix&&!song?'ambient':'playback'}catch{}return ctx.resume()};
 /* coin: every beat shares one root (the song's tonic, or C), so only fifths and octaves are ever heard */
 const coin=(t,l)=>{const k=st.key<0?0:st.key%12,root=440*2**((84+k-(k>6?12:0)-69)/12),v=l==.5?.07:[0,.13,.2,.3][l];
   const notes=l==3?[[2,0,.17,1],[1,0,.05,.6],[4,0,.018,.5]]:l==2?[[1,0,.05,.8],[1.5,0,.11,.9]]:l==1?[[1,0,.08,1]]:[[.5,0,.045,1]];
   const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=root*6;f.Q.value=.4;f.connect(out);
-  for(const [r,a,d,w] of notes)for(const [ty,m] of [['square',.45],['triangle',1]]){const o=ctx.createOscillator(),g=ctx.createGain(),s=t+a;o.type=ty;o.frequency.value=root*r;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v*m*w,s+.001);g.gain.exponentialRampToValueAtTime(.0004,s+d);o.connect(g).connect(f);o.start(s);o.stop(s+d+.01)}};
+  for(const [r,a,d,w] of notes)for(const [ty,m] of [['square',.45],['triangle',1]]){const o=ctx.createOscillator(),g=ctx.createGain(),s=t+a;o.type=ty;o.frequency.value=root*r;g.gain.setValueAtTime(0,s);g.gain.linearRampToValueAtTime(v*m*w,s+.001);g.gain.exponentialRampToValueAtTime(.0004,s+d);o.connect(g).connect(f);o.start(s);o.stop(s+d+.01);trackHit(o,s)}};
 const hit=(t,l)=>{if(!l)return;if(st.tone=='coin')return coin(t,l);const o=ctx.createOscillator(),g=ctx.createGain(),[f,d,ty]={wood:[[620,760,900,1250],.06,'sine'],beep:[[700,880,1175,1760],.07,'square'],click:[[1500,1900,2400,3200],.018,'triangle']}[st.tone];
   o.type=ty;o.frequency.setValueAtTime(f[l==.5?0:l],t);if(st.tone=='wood')o.frequency.exponentialRampToValueAtTime(f[l==.5?0:l]*.6,t+d);
-  const v=(l==.5?.2:[0,.4,.65,1][l])*(ty=='square'?.35:1);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.001);g.gain.exponentialRampToValueAtTime(.0005,t+d);o.connect(g).connect(out);o.start(t);o.stop(t+d+.01)};
+  const v=(l==.5?.2:[0,.4,.65,1][l])*(ty=='square'?.35:1);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(v,t+.001);g.gain.exponentialRampToValueAtTime(.0005,t+d);o.connect(g).connect(out);o.start(t);o.stop(t+d+.01);trackHit(o,t)};
 let next=0,cell=0,sb=0,q=[],swing=0,shown=null;
 /* song sync: clicks sit on the song's own beat times */
 const beatAt=u=>{const b=song.beats,n=b.length-1,i=Math.min(n-1,Math.max(0,Math.floor(u))),e=Math.min(n,8),d=u<0?(b[e]-b[0])/e:u>n?(b[n]-b[n-e])/e:b[i+1]-b[i];return u<0?b[0]+u*d:u>n?b[n]+(u-n)*d:b[i]+(u-i)*d};
-const mul=()=>2**Math.round(Math.log2(st.bpm/song.bpm));
-const clickAt=n=>beatAt(song.down+n/(mul()*METERS[st.meter][1]*st.sub))+song.nudge;
+const sourceUnit=()=>validUnit(song?.unit)?song.unit:defaultUnit(song?.meter||'4/4');
+const mul=()=>2**Math.round(Math.log2(st.bpm*UNIT_INFO[st.unit][0]/(song.bpm*UNIT_INFO[sourceUnit()][0])));
+const songRatio=()=>mul()*UNIT_INFO[sourceUnit()][0]*meterParts(st.meter)[1]*divisions();
+const clickAt=n=>beatAt(song.down+n/songRatio())+song.nudge;
 const here=()=>src?Math.min(song.buf.duration,Math.max(0,ctx.currentTime-t0)):pos;
-const sync=()=>{if(!src)return;const p=ctx.currentTime-t0+.13,r=mul()*METERS[st.meter][1]*st.sub;fine=Math.floor(-(song.down+4)*r);let hi=fine+Math.ceil((song.beats.length+song.buf.duration*8+8)*r);while(fine<hi){const m=Math.floor((fine+hi)/2);clickAt(m)<p?fine=m+1:hi=m}q=q.filter(e=>e.t<=ctx.currentTime+.13)};
-const pumpSong=()=>{const L=st.lv.length;for(let g=0;g<400;g++){const p=clickAt(fine);if(p>song.buf.duration||p+t0>ctx.currentTime+(document.hidden?1.3:.12))return;const t=p+t0,c=Math.floor(fine/st.sub),i=((c%L)+L)%L;
-  if(t>=ctx.currentTime-.02&&p>=0){if(fine%st.sub==0){hit(Math.max(t,ctx.currentTime),st.lv[i]);q.push({t,cell:i,len:clickAt(fine+st.sub)-p})}else if(st.lv[i])hit(Math.max(t,ctx.currentTime),.5)}fine++}};
+const sync=()=>{if(!src)return;if(song?.map)return phaseSync('file');const p=ctx.currentTime-t0+.13,r=songRatio();fine=Math.floor(-(song.down+4)*r);let hi=fine+Math.ceil((song.beats.length+song.buf.duration*8+8)*r);while(fine<hi){const m=Math.floor((fine+hi)/2);clickAt(m)<p?fine=m+1:hi=m}q=q.filter(e=>e.t<=ctx.currentTime+.13)};
+const pumpSong=()=>{if(song?.map)return phasePump('file');const L=st.lv.length;for(let g=0;g<400;g++){const p=clickAt(fine);if(p>song.buf.duration||p+t0>ctx.currentTime+(document.hidden?1.3:.12))return;const t=p+t0,c=Math.floor(fine/divisions()),i=((c%L)+L)%L;
+  if(t>=ctx.currentTime-.02&&p>=0){if(fine%divisions()==0){const lv=pulseLevel(i);hit(Math.max(t,ctx.currentTime),lv);q.push({t,cell:i,len:clickAt(fine+divisions())-p,lv})}else if(pulseLevel(i))hit(Math.max(t,ctx.currentTime),.5)}fine++}};
 const cut=()=>{if(src){src.onended=null;try{src.stop()}catch{}src=null}};
-const playSong=async()=>{const s=song;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次。',1)}if(song!=s||src||job=='mic')return;stop();st.bpm=lim(s.bpm*mul());if(pos>s.buf.duration-.3)pos=0;
+const playSong=async()=>{if(!rhythmSafe())return denseMessage();const s=song;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次。',1)}if(song!=s||src||job=='mic')return;stop();if(!s.map)st.bpm=lim(s.bpm*mul()*UNIT_INFO[sourceUnit()][0]/UNIT_INFO[st.unit][0]);if(pos>s.buf.duration-.3)pos=0;
   src=ctx.createBufferSource();src.buffer=s.buf;src.connect(mus);const at=ctx.currentTime+.15;t0=at-pos;src.start(at,pos);src.onended=()=>{stop();pos=0;tick()};playing=true;phase=last=bar=0;sync();$('both').textContent='停止';$('play').textContent='停止';draw()};
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,0);
 const tick=()=>{if(!song)return;$('seek').value=here();$('time2').textContent=mmss(here())+' / '+mmss(song.buf.duration)};setInterval(()=>src&&tick(),250);
-const drop=()=>{if(src)stop();song=null;pos=0};
+const drop=()=>{if(src)stop();song=null;pos=0;phaseInvalidate()};
 /* YouTube: the embedded player's clock is mapped onto the audio clock, and clicks sit on a beat grid in video time */
 let Y=null,noEmbed=!/^http/.test(location.protocol)||/claude/.test(location.hostname);
 const rt=()=>Y?Y.rate:1,yLive=()=>!!Y&&Y.state==1&&Y.t0!=null;
@@ -240,59 +373,97 @@ const yNow=()=>(ctx.currentTime-Y.t0)*Y.rate;
 const yClock=()=>{if(!Y||Y.state!=1||!ctx||ctx.state!='running'||!Y.p?.getCurrentTime)return;const v=Y.p.getCurrentTime();if(typeof v!='number'||v===Y.lv)return;Y.lv=v;const o=ctx.currentTime-v/Y.rate;
   if(Y.t0==null||Math.abs(o-Y.t0)>.35){Y.far=(Y.far||0)+1;if(Y.t0==null||Y.far>1){Y.s=[o];Y.t0=o;Y.far=0;ySync();yStart()}return}
   Y.far=0;Y.s.push(o);if(Y.s.length>40)Y.s.shift();Y.t0+=(Math.min(...Y.s)-Y.t0)*.12};
-const yLen=()=>60/st.bpm/METERS[st.meter][1]/st.sub;
-const ySync=()=>{if(Y?.anchor==null||Y.t0==null)return;fine=Math.ceil(((ctx.currentTime+.03+lag()-Y.t0)*Y.rate-Y.anchor)/yLen());q=q.filter(e=>e.t<=ctx.currentTime)};
-const pumpY=()=>{if(Y.anchor==null||Y.t0==null)return;const L=st.lv.length,l=yLen();for(let g=0;g<200;g++){const t=Y.t0+(Y.anchor+fine*l)/Y.rate-lag();if(t>ctx.currentTime+(document.hidden?1.3:.12))return;if(t>=ctx.currentTime-.03){const c=mod(Math.floor(fine/st.sub),L),at=Math.max(t,ctx.currentTime);if(mod(fine,st.sub)==0){hit(at,st.lv[c]);q.push({t:at,cell:c,len:l*st.sub/Y.rate})}else if(st.lv[c])hit(at,.5)}fine++}};
-const yStart=()=>{if(!yLive()||Y.anchor==null||job||playing)return;if(ctx.state!='running')return say('再按一次「開始」，節拍器才能出聲。',1);playing=true;phase=last=bar=0;ySync();yBtn()};
+const yLen=()=>60/st.bpm/beatLen()/divisions();
+const ySync=()=>{if(Y?.anchor==null||Y.t0==null)return;if(phaseYTimeline())return phaseSync('youtube');fine=Math.ceil(((ctx.currentTime+.03+lag()-Y.t0)*Y.rate-Y.anchor)/yLen());q=q.filter(e=>e.t<=ctx.currentTime);cancelHits()};
+const pumpY=()=>{if(Y.anchor==null||Y.t0==null)return;if(phaseYTimeline())return phasePump('youtube');const L=st.lv.length,l=yLen();for(let g=0;g<200;g++){const t=Y.t0+(Y.anchor+fine*l)/Y.rate-lag();if(t>ctx.currentTime+(document.hidden?1.3:.12))return;if(t>=ctx.currentTime-.03){const c=mod(Math.floor(fine/divisions()),L),at=Math.max(t,ctx.currentTime);if(mod(fine,divisions())==0){const lv=pulseLevel(c);hit(at,lv);q.push({t:at,cell:c,len:l*divisions()/Y.rate,lv})}else if(pulseLevel(c))hit(at,.5)}fine++}};
+const yStart=()=>{if(!rhythmSafe()){denseMessage();return}if(!yLive()||Y.anchor==null||job||playing)return;if(ctx.state!='running')return say('再按一次「開始」，節拍器才能出聲。',1);playing=true;phase=last=bar=0;ySync();yBtn()};
 const yBtn=()=>{$('play').textContent=Y?(Y.state==1?'暫停影片':'播放影片'):playing?'停止':'開始'};
 /* a tempo or meter change keeps the grid in place at the current moment */
-const regrid=()=>{const k=st.bpm+st.meter+st.sub;if(!Y||Y.k==k)return;if(Y.anchor!=null&&Y.b){const bar=60/Y.b*Y.beats;if(Y.t0!=null&&ctx)Y.anchor+=Math.round((yNow()-Y.anchor)/bar)*bar}Y.k=k;Y.b=st.bpm;Y.beats=st.lv.length/METERS[st.meter][1];ySync();ySave()};
+const regrid=()=>{const k=[st.bpm,st.meter,st.unit,st.sub,st.groups.join('+')].join('|');if(!Y||Y.k==k)return;if(Y.anchor!=null&&Y.b){const bar=60/Y.b*Y.beats;if(Y.t0!=null&&ctx)Y.anchor+=Math.round((yNow()-Y.anchor)/bar)*bar}Y.k=k;Y.b=st.bpm;Y.beats=st.lv.length/beatLen();ySync();ySave()};
 const ySave=()=>{if(!Y||Y.anchor==null)return;const name=Y.title||'YouTube 影片 '+Y.id,o=st.recent.find(x=>x.vid==Y.id),e=entry(o?.name||name);if(o)Object.assign(o,e);else st.recent=[e,...st.recent].slice(0,40);drawSongs()};
-const yClose=()=>{if(!Y)return;const y=Y;Y=null;try{y.p.destroy()}catch{}playing=false;stop();$('ytx').hidden=true;$('rate').value=1;$('yp')?.remove();const d=document.createElement('div');d.id='yp';$('video').append(d);yBtn();draw()};
+const yClose=()=>{if(phaseLiveStarting||RhythmLive.active)phaseStopLive();if(!Y)return;const y=Y;Y=null;try{y.p.destroy()}catch{}playing=false;stop();$('ytx').hidden=true;$('rate').value=1;$('yp')?.remove();const d=document.createElement('div');d.id='yp';$('video').append(d);yBtn();draw()};
 let api;const yApi=()=>api??=new Promise((ok,no)=>{if(window.YT?.Player)return ok();const s=document.createElement('script');s.src='https://www.youtube.com/iframe_api';s.onerror=()=>{api=null;no()};window.onYouTubeIframeAPIReady=ok;document.head.append(s);setTimeout(no,12000)});
 const yLoad=async(id,pre)=>{$('cands').replaceChildren();try{await audio()}catch{}drop();if(playing)stop();yClose();say('正在載入影片…');$('go').disabled=true;try{await yApi()}catch{say('YouTube 播放器載入失敗，請檢查網路或廣告阻擋設定，再試一次。',1);return}finally{$('go').disabled=false}
   const old=pre||st.recent.find(x=>x.vid==id),y={id,anchor:null,rate:1,t0:null,s:[],state:-1};
   res=null;if(old){setAll(old);cur=old.name;y.title=old.name;y.keepName=1;y.anchor=old.anchor??null}else cur=null;before=null;
-  Y=y;Y.k=st.bpm+st.meter+st.sub;Y.b=st.bpm;Y.beats=st.lv.length/METERS[st.meter][1];$('ytx').hidden=false;const mine=f=>e=>{if(Y===y)f(e)};
+  Y=y;Y.k=[st.bpm,st.meter,st.unit,st.sub,st.groups.join('+')].join('|');Y.b=st.bpm;Y.beats=st.lv.length/beatLen();$('ytx').hidden=false;const mine=f=>e=>{if(Y===y)f(e)};
   const title=()=>{const t=y.p.getVideoData?.()?.title;if(t&&t!=y.title&&!y.keepName){y.title=t;y.keepName=1;const o=st.recent.find(x=>x.vid==id);if(o&&/^YouTube 影片/.test(o.name)){o.name=t;draw()}}};
-  y.p=new YT.Player('yp',{videoId:id,playerVars:{playsinline:1,rel:0},events:{onReady:mine(()=>{title();say(y.anchor!=null?'這部影片記過拍子了，按播放就會自動同步。':'影片好了。按播放，再跟著點 4 下。')}),
-    onStateChange:mine(e=>{y.state=e.data;title();if(e.data==1){y.t0=null;y.s=[];y.far=0;if(ctx?.state!='running')audio().catch(()=>{})}else if(playing){playing=false;halt()}yBtn()}),
-    onPlaybackRateChange:mine(e=>{y.rate=e.data||1;y.t0=null;y.s=[];$('rate').value=y.rate;draw()}),
+  y.p=new YT.Player('yp',{videoId:id,playerVars:{playsinline:1,rel:0},events:{onReady:mine(()=>{title();phaseAdoptSource(phaseYContext());say(y.anchor!=null?'這部影片記過拍子了，按播放就會自動同步。':'影片好了。按播放，再跟著點 4 下。')}),
+    onStateChange:mine(e=>{const oldState=y.state;y.state=e.data;if(oldState!==e.data&&RhythmLive.active){RhythmLive.reset?.();phaseLiveLast=null}title();if(e.data==1){y.t0=null;y.s=[];y.far=0;if(ctx?.state!='running')audio().catch(()=>{})}else if(playing){playing=false;halt()}yBtn()}),
+    onPlaybackRateChange:mine(e=>{if(RhythmLive.active){RhythmLive.reset?.();phaseLiveLast=null}y.rate=e.data||1;y.t0=null;y.s=[];$('rate').value=y.rate;draw()}),
     onError:mine(e=>{const c=e.data;yClose();say(c==101||c==150?'這部影片的主人不允許在其他網站播放，請換一個版本，例如歌詞版或官方音源。':c==100?'找不到這部影片，可能已刪除或設為私人。':'這部影片無法播放，請檢查連結。',1)})}});draw();yBtn()};
-const halt=()=>{$('cells').children[shown]?.classList.remove('on');q=[];last=0};
-const pump=()=>{yClock();if(!playing)return;if(src)return pumpSong();if(Y)return pumpY();if(next<ctx.currentTime-.2)next=ctx.currentTime+.05;
-  while(next<ctx.currentTime+(document.hidden?1.3:.12)){const d=METERS[st.meter][1];cell%=st.lv.length;const len=60/st.bpm/d;
-    if(!sb){hit(next,st.lv[cell]);q.push({t:next,cell,len})}else if(st.lv[cell])hit(next,.5);
-    next+=len/st.sub;if(++sb>=st.sub){sb=0;cell=(cell+1)%st.lv.length}}};
+const clearHighlight=()=>{$('cells').querySelectorAll('.on,.group-active').forEach(e=>e.classList.remove('on','group-active'))};
+const halt=()=>{phaseCursor=null;clearHighlight();cancelHits(true);q=[];last=0;shown=null};
+const pump=()=>{yClock();if(!playing)return;if(!rhythmSafe()){stop();denseMessage();return}if(src)return pumpSong();if(Y)return pumpY();if(next<ctx.currentTime-.2)next=ctx.currentTime+.05;
+  while(next<ctx.currentTime+(document.hidden?1.3:.12)){const d=beatLen();cell%=st.lv.length;const len=60/st.bpm/d;
+    if(!sb){const lv=pulseLevel(cell);hit(next,lv);q.push({t:next,cell,len,lv})}else if(pulseLevel(cell))hit(next,.5);
+    next+=len/divisions();if(++sb>=divisions()){sb=0;cell=(cell+1)%st.lv.length}}};
 try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),25)'])));w.onmessage=pump;w.onerror=()=>setInterval(pump,25)}catch{setInterval(pump,25)}
 const still=matchMedia('(prefers-reduced-motion:reduce)');let phase=0,last=0,bar=0;
 const V={n:0,cell:0,t:0,len:.6},paint=Scene($('scene'));
-let gaitT='';const frame=ms=>{requestAnimationFrame(frame);const on=playing&&!!ctx;if(on){const now=ctx.currentTime;while(q.length&&q[0].t<=now){const e=q.shift();$('cells').children[shown]?.classList.remove('on');shown=e.cell;$('cells').children[shown]?.classList.add('on');V.n=last?V.n+1:0;V.cell=e.cell;V.t=e.t;V.len=e.len;last=e.t;if(st.lv[e.cell]&&st.items=='coin'){st.coins++;$('reset').disabled=false;$('coins').textContent='×'+st.coins}}}
+let gaitT='';const frame=ms=>{requestAnimationFrame(frame);const on=playing&&!!ctx;if(on){const now=ctx.currentTime;while(q.length&&q[0].t<=now){const e=q.shift();if(e.mapEvent)phaseApplySettings(e.mapEvent);clearHighlight();shown=e.cell;$('cells').children[shown]?.classList.add('on');if(st.sub===0){const g=$('cells').children[shown]?.dataset.group;for(const b of $('cells').children)if(b.dataset.group===g)b.classList.add('group-active');}V.n=last?V.n+1:0;V.cell=e.cell;V.t=e.t;V.len=e.len;last=e.t;if(e.lv&&st.items=='coin'){st.coins++;$('reset').disabled=false;$('coins').textContent='×'+st.coins}}}
   const b=st.bpm*rt(),go=on&&!!last,g=!go?'休息中':b<70?'散步':b<100?'快走':b<125?'健走':b<160?'小跑':b<190?'快跑':'全力衝刺';if(g!=gaitT)$('gait').textContent=gaitT=g;
-  paint({on:go,bpm:b,div:METERS[st.meter][1],lv:st.lv,cell:V.cell,n:V.n,frac:go?Math.min(1,(ctx.currentTime-V.t)/V.len):0,len:V.len,who:st.who,pet:st.pet,skin:st.skin,focus:st.face=='1'||(st.face=='auto'&&b>=160&&go),sub:st.sub,items:st.items,place:st.place,weather:kind(),...sun(),calm:still.matches},ms)};requestAnimationFrame(frame);
+  paint({on:go,bpm:b,div:beatLen(),lv:st.lv.map((_,i)=>pulseLevel(i)),denom:meterParts(st.meter)[1],groups:st.groups,cell:V.cell,n:V.n,frac:go?Math.min(1,(ctx.currentTime-V.t)/V.len):0,len:V.len,who:st.who,pet:st.pet,skin:st.skin,focus:st.face=='1'||(st.face=='auto'&&b>=160&&go),sub:st.sub,items:st.items,place:st.place,weather:kind(),...sun(),calm:still.matches},ms)};requestAnimationFrame(frame);
 
-const stop=()=>{if(Y){playing=false;halt();return yBtn()}if(src){pos=here();cut();$('both').textContent='音樂和節拍器一起播';setTimeout(draw)}playing=false;$('play').textContent='開始';$('cells').children[shown]?.classList.remove('on');q=[]};
-const toggle=async()=>{if(Y){try{await audio()}catch{}if(!Y?.p?.playVideo)return;return Y.state==1?Y.p.pauseVideo():Y.p.playVideo()}if(playing)return stop();if(job=='mic'||job=='hear')return;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次開始。',1)}if(playing)return;playing=true;cell=sb=phase=last=bar=0;next=ctx.currentTime+.08;$('play').textContent='停止'};
+const stop=()=>{if(Y){playing=false;halt();return yBtn()}if(src){pos=here();cut();$('both').textContent='音樂和節拍器一起播';setTimeout(draw)}playing=false;$('play').textContent='開始';halt()};
+const toggle=async()=>{if(!playing&&!rhythmSafe())return denseMessage();if(Y){try{await audio()}catch{}if(!Y?.p?.playVideo)return;return Y.state==1?Y.p.pauseVideo():Y.p.playVideo()}if(playing)return stop();if(song?.map&&!job)return playSong();if(job=='mic'||job=='hear')return;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次開始。',1)}if(playing)return;playing=true;cell=sb=phase=last=bar=0;next=ctx.currentTime+.08;$('play').textContent='停止'};
 $('both').onclick=()=>src?stop():playSong();
 $('seek').oninput=e=>{const go=!!src;if(go)stop();pos=+e.target.value;tick();$('seek').dataset.go=go||$('seek').dataset.go||''};$('seek').onchange=()=>{if($('seek').dataset.go){$('seek').dataset.go='';playSong()}};
 const nudge=(f,g,y)=>()=>{if(Y){if(Y.anchor==null)return say('請先跟著影片點 4 下。');y();ySync();ySave();return keep()}if(song&&(src||!playing)){f(song);sync()}else if(playing){g();pump()}else say('節拍器開始後才能微調。')};
-const beatLen=()=>METERS[st.meter][1];
-$('sh1').onclick=nudge(s=>s.down+=1/mul(),()=>cell=mod(cell-beatLen(),st.lv.length),()=>Y.anchor+=60/st.bpm);$('shh').onclick=nudge(s=>s.down+=.5/mul(),()=>next+=30/st.bpm,()=>Y.anchor+=30/st.bpm);
+$('sh1').onclick=nudge(s=>s.down+=1/mul(),()=>cell=mod(cell-Math.max(1,Math.round(beatLen())),st.lv.length),()=>Y.anchor+=60/st.bpm);$('shh').onclick=nudge(s=>s.down+=.5/mul(),()=>next+=30/st.bpm,()=>Y.anchor+=30/st.bpm);
 $('early').onclick=nudge(s=>s.nudge-=.015,()=>next-=.015,()=>Y.anchor-=.015*Y.rate);$('late').onclick=nudge(s=>s.nudge+=.015,()=>next+=.015,()=>Y.anchor+=.015*Y.rate);
 $('mvol').oninput=e=>{st.mvol=+e.target.value;draw()};$('cvol').oninput=e=>{st.vol=+e.target.value;draw()};$('mix').onchange=e=>{st.mix=e.target.checked;if(ctx)audio();draw()};
-const one=async()=>{if(src||job)return;if(Y){if(!yLive())return say('請先播放影片，聽到第一拍再按。');Y.anchor=yNow();ySync();ySave();yStart();return draw()}if(!playing){await toggle();if(!playing)return}q=[];cell=sb=0;next=ctx.currentTime+.005;pump()};
+const one=async()=>{if(src||job)return;if(Y){if(!yLive())return say('請先播放影片，聽到第一拍再按。');Y.anchor=yNow();ySync();ySave();yStart();return draw()}if(!playing){await toggle();if(!playing)return}cancelHits();q=[];cell=sb=0;next=ctx.currentTime+.005;pump()};
 $('one').onpointerdown=one;$('one').onkeydown=e=>{if(!e.repeat&&/Enter|Space/.test(e.code)){e.preventDefault();one()}};
 $('play').onclick=toggle;$('stage').onclick=toggle;
 addEventListener('keydown',e=>{if(e.code=='Space'&&!/INPUT|SELECT|BUTTON|A$/.test(e.target.tagName)){e.preventDefault();toggle()}});
-$('tempo').oninput=e=>{st.bpm=lim(e.target.value);draw()};
-document.querySelector('.speed').onclick=e=>{const d=e.target.dataset.d;if(d){st.bpm=lim(Math.round(st.bpm)+ +d);draw()}};
+/* BPM: committed numeric entry, slider, and hold-to-repeat controls */
+const tempoEdit=b=>{
+  if(src)return;
+  const value=lim(b);
+  if(value!==st.bpm){st.bpm=value;tempoChanged()}
+  draw();
+};
+$('tempo').oninput=e=>tempoEdit(e.target.value);
+const commitBpm=()=>{const b=$('bpm'),v=b.value.trim();if(v!==''&&Number.isFinite(Number(v)))tempoEdit(Number(v));b.value=st.bpm};
+$('bpm').onchange=commitBpm;
+$('bpm').onblur=commitBpm;
+$('bpm').onkeydown=e=>{
+  if(e.key==='Enter'){e.preventDefault();commitBpm();e.target.blur()}
+  else if(e.key==='Escape'){e.preventDefault();e.target.value=st.bpm;e.target.blur()}
+};
+$('bpm').onfocus=e=>e.target.select();
+for(const b of document.querySelectorAll('.steps button')){
+  let h=0,repeated=false,started=0,pointer=null;
+  const adjust=()=>tempoEdit(Math.round(st.bpm)+Number(b.dataset.d));
+  const clear=()=>{clearTimeout(h);h=0;pointer=null};
+  const repeat=()=>{
+    if(pointer==null||b.disabled)return clear();
+    repeated=true;adjust();
+    if(!b.disabled)h=setTimeout(repeat,performance.now()-started>1500?75:145);else clear();
+  };
+  b.addEventListener('pointerdown',e=>{
+    if(b.disabled||e.button!==0)return;
+    clear();repeated=false;pointer=e.pointerId;started=performance.now();
+    try{b.setPointerCapture(e.pointerId)}catch{}
+    h=setTimeout(repeat,430);
+  });
+  b.addEventListener('pointerup',clear);
+  b.addEventListener('pointercancel',clear);
+  b.addEventListener('lostpointercapture',clear);
+  addEventListener('blur',clear);
+  b.addEventListener('click',e=>{
+    if(repeated&&e.detail>0){repeated=false;return}
+    repeated=false;adjust();
+  });
+}
 /* line the clicks up with outside music: t is when beat 1 was heard, in audio-clock time */
 const lag=()=>ctx.outputLatency||ctx.baseLatency||0;
 const mod=(a,b)=>((a%b)+b)%b;
-const alignAt=t=>{if(Y){if(Y.t0==null)return;Y.anchor=(t-Y.t0)*Y.rate;ySync();ySave();yStart();return}const len=60/st.bpm/METERS[st.meter][1];t-=lag();if(!playing){playing=true;phase=last=bar=0;$('play').textContent='停止';}
-  const n=Math.ceil((ctx.currentTime+.03-t)/len);q=[];sb=0;cell=mod(n,st.lv.length);next=t+n*len;pump()};
+const alignAt=t=>{if(Y){if(Y.t0==null)return;Y.anchor=(t-Y.t0)*Y.rate;ySync();ySave();yStart();return}const len=60/st.bpm/beatLen();t-=lag();if(!playing){playing=true;phase=last=bar=0;$('play').textContent='停止';}
+  const n=Math.ceil((ctx.currentTime+.03-t)/len);cancelHits();q=[];sb=0;cell=mod(n,st.lv.length);next=t+n*len;pump()};
 const fitBpm=b=>{b/=rt();for(const m of res?.bpm?[1,2,.5]:[])if(Math.abs(b/(st.bpm*m)-1)<.06)return lim(st.bpm*m);return lim(res?.bpm?b:Math.round(b))};
-let taps=[],g0=null;const tap=async ts=>{if(src||job)return;if(Y&&!yLive())return say('請先播放影片，再跟著點。');try{await audio()}catch{return}if(taps.length&&ts-taps.at(-1)>2200)taps=[];if(!taps.length){g0=Y&&Y.anchor!=null?{a:Y.anchor,b:st.bpm}:null;if(playing)stop()}taps.push(ts);const n=taps.length;$('tap').textContent=n<4?`再點 ${4-n} 下`:'已跟上，可繼續點';clearTimeout(tap.h);tap.h=setTimeout(()=>{taps=[];$('tap').textContent='跟著點 4 下'},2300);
+let taps=[],g0=null;const tap=async ts=>{if(src||job)return;if(Y&&!yLive())return say('請先播放影片，再跟著點。');try{await audio()}catch{return}if(taps.length&&ts-taps.at(-1)>Math.max(4000,60000/st.bpm*1.7))taps=[];if(!taps.length){g0=Y&&Y.anchor!=null?{a:Y.anchor,b:st.bpm}:null;if(playing)stop()}taps.push(ts);const n=taps.length;$('tap').textContent=n<4?`再點 ${4-n} 下`:'已跟上，可繼續點';clearTimeout(tap.h);tap.h=setTimeout(()=>{taps=[];$('tap').textContent='跟著點 4 下'},Math.max(4100,60000/st.bpm*1.7+100));
   if(n<4)return;const a=taps.slice(-16),k0=n-a.length,mx=(a.length-1)/2,my=a.reduce((p,v)=>p+v,0)/a.length;let u=0,v=0;a.forEach((y,x)=>{u+=(x-mx)*(y-my);v+=(x-mx)**2});
   let nb=fitBpm(60000/(u/v));const mid=ctx.currentTime-(performance.now()-my)/1000;let fixed=false;
   /* aligned once already, far away in the same video: the distance between the two gives a much finer tempo */
@@ -302,18 +473,22 @@ $('tap').onpointerdown=e=>tap(e.timeStamp);$('tap').onkeydown=e=>{if(!e.repeat&&
 const vid=s=>/(?:youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:watch\?(?:[^\s#]*&)?v=|shorts\/|live\/|embed\/))([\w-]{11})(?![\w-])/.exec(s||'')?.[1]||null;
 const ytLink=()=>{if(!noEmbed)return;const v=vid($('q').value);$('yt').href=v?'https://www.youtube.com/watch?v='+v:'https://www.youtube.com/';$('yt').textContent=v?'開啟這部影片':'開啟 YouTube'};
 $('cells').onclick=e=>{const b=e.target.closest('button');if(b){const i=+b.dataset.i;st.lv[i]=(st.lv[i]+3)%4;draw();ySave();$('cells').children[i].focus()}};
-$('meter').onchange=e=>{setMeter(e.target.value);sync();draw()};$('sub').onchange=e=>{st.sub=+e.target.value;sb=0;sync();draw()};$('tone').onchange=e=>{st.tone=e.target.value;draw()};$('vol').oninput=e=>{st.vol=+e.target.value;draw()};$('key').onchange=e=>{st.key=+e.target.value;draw()};
+$('meter').onchange=e=>{if(e.target.value==='custom'){editingCustom=true;const [n,d]=meterParts(st.meter);$('customNum').value=n;$('customDen').value=d;drawRhythm();return}editingCustom=false;setMeter(e.target.value);draw()};
+$('customApply').onclick=()=>{const m=$('customNum').value+'/'+$('customDen').value;if(setMeter(m)){editingCustom=false;draw()}};
+$('beatunit').onchange=e=>{setUnit(e.target.value);draw()};
+$('sub').onchange=e=>{setSubdivision(+e.target.value);draw()};
+$('grouping').onchange=e=>{setGrouping(e.target.value.split('+').map(Number));draw()};$('tone').onchange=e=>{st.tone=e.target.value;draw()};$('vol').oninput=e=>{st.vol=+e.target.value;draw()};$('key').onchange=e=>{st.key=+e.target.value;draw()};
 $('chord').onclick=async()=>{await audio();const k=st.key,r=60+k%12-(k%12>6?12:0),t=ctx.currentTime+.03;[-12,0,k>11?3:4,7].forEach(v=>{const o=ctx.createOscillator(),g=ctx.createGain();o.type='triangle';o.frequency.value=440*2**((r+v-69)/12);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.2,t+.02);g.gain.exponentialRampToValueAtTime(.0005,t+2.2);o.connect(g).connect(out);o.start(t);o.stop(t+2.3)})};
 
 /* results */
-const say=(m,err)=>{$('status').textContent=m;$('status').className='status'+(err?' err':'')};
-const apply=(r,s)=>{drop();song=s||null;if(s){$('seek').max=s.buf.duration;setTimeout(tick)}before={bpm:st.bpm,meter:st.meter,lv:[...st.lv],key:st.key};cur=r.name;if(r.bpm)st.bpm=lim(r.bpm);if(r.meter)setMeter(r.meter);st.key=r.key??-1;res=r;draw()};
+const say=(m,err)=>{$('status').textContent=m;$('status').className='status'+(err?' err':'');const b=$('basicStatus');b.textContent=err?m:'';b.classList.toggle('err',!!err);b.hidden=!err;drawBasicSession()};
+const apply=(r,s)=>{drop();song=s||null;if(s){$('seek').max=s.buf.duration;setTimeout(tick)}before=snapSettings();cur=r.name;if(r.bpm)st.bpm=lim(r.bpm);if(r.meter)setMeter(r.meter);st.key=r.key??-1;res=r;draw()};
 const showRes=()=>{$('result').hidden=!res;if(!res)return;$('song').textContent=res.name;$('undo').hidden=!before;$('useit').hidden=!res.use;$('facts').replaceChildren(...[['速度',res.bpm?Math.round(res.bpm)+' BPM':'查不到',res.w?.[0]],['拍號',res.meter||'查不到',res.w?.[1]],['調性',res.key==null?'查不到':keyName(res.key),res.w?.[2]]].map(([a,b,c])=>{const d=document.createElement('div'),s=document.createElement('span'),t=document.createElement('b'),u=document.createElement('span');s.textContent=a;t.textContent=b;u.textContent=c||'';d.append(s,t,u);return d}));
   $('note').textContent=res.note||'';$('src').replaceChildren(...(res.src||[]).map(s=>{const a=document.createElement('a');a.href=s.url;a.target='_blank';a.rel='noopener';a.textContent=s.title;return a}))};
 const scaleBpm=f=>{st.bpm=lim(st.bpm*f);if(res?.bpm){res.bpm=st.bpm;const r=st.recent.find(x=>x.name==res.name);if(r)r.bpm=st.bpm}sync();draw()};
 $('half').onclick=()=>scaleBpm(.5);$('dbl').onclick=()=>scaleBpm(2);
-$('undo').onclick=()=>{drop();Object.assign(st,before);cell=0;before=res=null;say('已復原。');draw()};
-const busy=(k,c)=>{job=k;cancelJob=c||null;for(const i of ['go','pick','mic','hear','tabhear','info'])$(i).disabled=!!k;$('cancel').hidden=!c};
+$('undo').onclick=()=>{drop();Object.assign(st,before);cell=sb=0;rhythmChanged(true);before=res=null;say('已復原。');draw()};
+const busy=(k,c)=>{job=k;cancelJob=c||null;for(const i of ['go','pick','mic','hear','tabhear','info'])$(i).disabled=!!k;$('cancel').hidden=!c;drawBasicSession()};
 $('cancel').onclick=()=>cancelJob?.();
 
 /* link lookup */
@@ -335,7 +510,7 @@ $('find').onsubmit=async e=>{e.preventDefault();if(job)return;if(!noEmbed){const
 {"identified":true,"title":"","artist":"","bpm":120,"meter":"4/4","key":"Eb major","note":""}`,{webSearch:true,modelTier:'default',signal:ab.signal,cache:false});
     const t=r.text;let j;try{j=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}catch{throw{code:'bad'}}
     if(j.identified!==true||!j.title){say('只靠這個連結認不出是哪首歌。請改輸入「歌名＋歌手」再查一次，或直接按「跟著點 4 下」對齊。',1);return}
-    const b=+j.bpm,bpm=b>=30&&b<=300?lim(b):null,meter=METERS[j.meter]?j.meter:null,key=parseKey(j.key);
+    const b=+j.bpm,bpm=b>=20&&b<=300?lim(b):null,meter=METERS[j.meter]?j.meter:null,key=parseKey(j.key);
     const name=[j.title,j.artist].filter(Boolean).join('，').slice(0,120);
     if(!bpm&&!meter&&key==null){say(`認出是「${name}」，但查不到速度、拍號或調性。可以改用音檔或麥克風分析。`,1);return}
     apply({name,bpm,meter,key,w:[bpm?'網路資料':'沿用原設定',meter?'網路資料':'沿用原設定',key!=null?'網路資料':''],note:String(j.note||'').slice(0,300),vid:vid(text),src:(r.sources||[]).filter(s=>/^https?:\/\//.test(s.url)).slice(0,4).map(s=>({url:s.url,title:String(s.title||s.url).slice(0,60)}))});say('已套用。請確認歌名對不對，再播放影片並點 4 下對齊。')
@@ -344,13 +519,11 @@ $('find').onsubmit=async e=>{e.preventDefault();if(job)return;if(!noEmbed){const
 
 /* audio analysis */
 const crunch=(x,sr)=>new Promise((ok,no)=>{let w;try{w=new Worker(URL.createObjectURL(new Blob([analyze.toString()+';onmessage=e=>{try{postMessage({r:analyze(e.data[0],e.data[1])})}catch(x){postMessage({e:x.message})}}'])))}catch{try{ok(analyze(x,sr))}catch(e){no(e)}return}w.onmessage=e=>{w.terminate();e.data.r?ok(e.data.r):no(Error(e.data.e))};w.onerror=()=>{w.terminate();no(Error('worker'))};w.postMessage([x,sr])});
-const listen=async(buf,name)=>{yClose();const SR=11025,dc=new (window.OfflineAudioContext||webkitOfflineAudioContext)(1,1,44100),a=await dc.decodeAudioData(buf),len=Math.min(600,a.duration);
-  const oc=new OfflineAudioContext(1,Math.max(1,Math.floor(len*SR)),SR),s=oc.createBufferSource();s.buffer=a;s.connect(oc.destination);s.start(0,0,len);const r=await crunch((await oc.startRendering()).getChannelData(0),SR);
-  apply({name,bpm:r.bpm,meter:r.meter,key:r.key,w:[r.conf>.25?'實際測得':'節奏不明顯，請核對',r.meterSure?'推測':'不太確定，請核對',r.keySure?'推測':`也可能是 ${keyName(r.alt)}`],note:'聽起來快一倍或慢一半時，按下面的按鈕換算。拍號最難判斷，建議跟著音樂核對。'},{buf:a,beats:r.beats,down:r.down,bpm:r.bpm,nudge:0});say('分析完成，可以按「音樂和節拍器一起播」。');openTab('file')};
-const why=x=>({quiet:'聲音太小，聽不出來。請把音樂放大聲一點。',short:'聲音太短，至少需要 6 秒。'}[x?.message]||'這個檔案讀不出聲音，請換成 MP3、WAV 或 M4A。');
+const listen=async(buf,name)=>{if(RhythmLive.active||phaseLiveStarting)phaseStopLive();yClose();if(playing)stop();const dc=new (window.OfflineAudioContext||webkitOfflineAudioContext)(1,1,44100);openTab('map');phaseUI?.setProgress(.005,'正在解碼整個音檔…');const a=await dc.decodeAudioData(buf);return phaseAnalyzeDecoded(a,name)};
+const why=x=>({quiet:'聲音太小，聽不出來。請把音樂放大聲一點。',short:'聲音太短，請使用至少 6 秒的清晰音訊。'}[x?.message]||'這個檔案讀不出聲音，請換成 MP3、WAV 或 M4A。');
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||job)return;busy('file');say('正在分析音檔…');try{await listen(await f.arrayBuffer(),f.name.replace(/\.\w+$/,''))}catch(x){say(why(x),1)}finally{busy(null)}};
-$('mic').onclick=async()=>{if(job)return;stop();let s;busy('mic');say('正在開啟麥克風…');try{try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch{}
+$('mic').onclick=async()=>{if(job)return;if(RhythmLive.active||phaseLiveStarting)phaseStopLive();stop();let s;busy('mic');say('正在開啟麥克風…');try{try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch{}
     s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(x){busy(null);return say(x?.name=='NotFoundError'?'找不到麥克風。':'麥克風沒有開啟。如果你剛按了允許，請再按一次；手機 App 裡可能不支援，請改用瀏覽器或音檔。',1)}
   try{const rec=new MediaRecorder(s),parts=[];let off=false,n=20;rec.ondataavailable=e=>parts.push(e.data);const done=new Promise(r=>rec.onstop=r);busy('mic',()=>{off=true;if(rec.state!='inactive')rec.stop()});rec.start();
     const tell=()=>say(`正在錄音，請播放音樂，還有 ${n} 秒`);tell();const iv=setInterval(()=>{n--;if(n<=0){clearInterval(iv);if(rec.state!='inactive')rec.stop()}else tell()},1000);
@@ -360,7 +533,7 @@ $('mic').onclick=async()=>{if(job)return;stop();let s;busy('mic');say('正在開
 
 /* listen to the speakers for 12 s, find the beat, start in phase */
 $('hear').onclick=()=>hear(false);$('tabhear').onclick=()=>hear(true);
-const hear=async tab=>{if(job)return;if(Y&&!yLive())return say('請先播放影片，再按一次。');let s,node,sp;if(tab){busy('mic');say('請在跳出的視窗選「這個分頁」，並打開分享音訊。');try{s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false},preferCurrentTab:true,selfBrowserSurface:'include'})}catch{busy(null);return say('沒有取得分頁聲音。可以改用麥克風，或「跟著點 4 下」。',1)}if(!s.getAudioTracks().length){s.getTracks().forEach(t=>t.stop());busy(null);return say('這次沒有分享到聲音。請再按一次，並打開「分享分頁音訊」。',1)}}stop();busy('mic');if(!tab)say('正在開啟麥克風…');
+const hear=async tab=>{if(job)return;if(RhythmLive.active||phaseLiveStarting)phaseStopLive();if(Y&&!yLive())return say('請先播放影片，再按一次。');let s,node,sp;if(tab){busy('mic');say('請在跳出的視窗選「這個分頁」，並打開分享音訊。');try{s=await navigator.mediaDevices.getDisplayMedia({video:true,audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false,suppressLocalAudioPlayback:false},preferCurrentTab:true,selfBrowserSurface:'include'})}catch{busy(null);return say('沒有取得分頁聲音。可以改用麥克風，或「跟著點 4 下」。',1)}if(!s.getAudioTracks().length){s.getTracks().forEach(t=>t.stop());busy(null);return say('這次沒有分享到聲音。請再按一次，並打開「分享分頁音訊」。',1)}}stop();busy('mic');if(!tab)say('正在開啟麥克風…');
   try{try{await audio();if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch{}s??=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(x){busy(null);return say(x?.name=='NotFoundError'?'找不到麥克風，請改用「跟著點 4 下」。':'麥克風沒有開啟。剛按了允許的話，請再按一次；還是不行就用「跟著點 4 下」。',1)}
   try{const N=2048,want=Math.ceil(20*ctx.sampleRate/N),parts=[];let t1=0,off=false,end;const done=new Promise(r=>end=r);busy('mic',()=>{off=true;end()});
     node=ctx.createMediaStreamSource(new MediaStream(s.getAudioTracks()));sp=ctx.createScriptProcessor(N,1,1);sp.onaudioprocess=e=>{if(parts.length>=want)return;parts.push(e.inputBuffer.getChannelData(0).slice());t1=Math.max(t1,e.playbackTime-(parts.length+1)*N/ctx.sampleRate);if(parts.length%12==1)say(`正在聽，請播放影片，還有 ${Math.ceil((want-parts.length)*N/ctx.sampleRate)} 秒`);if(parts.length>=want)end()};
@@ -373,24 +546,57 @@ const hear=async tab=>{if(job)return;if(Y&&!yLive())return say('請先播放影�
     const t=start+r.beats[k]+(tab?lag():-(s.getAudioTracks()[0].getSettings().latency||0));alignAt(t);const name=Y?.title||cur||'剛才聽到的音樂',isNew=r.meter!=st.meter||r.key!=st.key;before=null;res={name,bpm:st.bpm,meter:r.meter,key:r.key,w:['已對齊',r.meterSure?'推測':'不太確定',r.keySure?'推測':`也可能是 ${keyName(r.alt)}`],note:st.level=='basic'?'':'拍號只分辨得出 4/4、3/4、6/8、9/8。其他拍號請用「找拍號」。',use:isNew?{meter:r.meter,key:r.key,t,anchor:Y?.anchor}:null};draw();say(isNew?'已對齊並開始。其他結果是推測的，覺得對再按套用。':'已對齊並開始。')}
   catch(x){say({quiet:tab?'沒有聽到分頁的聲音。請確認影片正在播放、沒有靜音，並在視窗中打開「分享分頁音訊」。':'聲音太小，聽不到音樂。請用喇叭播放並放大聲一點。'}[x?.message]||'這次沒有聽成功，請再試一次，或改用「跟著點 4 下」。',1)}finally{s.getTracks().forEach(t=>t.stop());busy(null)}};
 
-/* basic hides what needs music theory; nothing is reset, so switching back brings it all back */
-const GROUP={'2/4':'2 拍','3/4':'3 拍','4/4':'4 拍'},drawLevel=()=>{const b=st.level=='basic';document.body.classList.toggle('basic',b);for(const e of $('level').children)e.classList.toggle('sel',e.dataset.l==st.level);$('level').setAttribute('aria-pressed',!b);const s=$('group'),k=GROUP[st.meter]?'':st.meter;if(s.dataset.k!==k){s.dataset.k=k;s.replaceChildren(...Object.entries(GROUP).concat(k?[[k,k+' 拍號']]:[]).map(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;return o}))}s.value=st.meter;const h=b&&st.sub<2;$('subl').hidden=h;$('subl').parentElement.classList.toggle('has4',!h);$('keyrow').hidden=b||st.key<0};
-$('level').onclick=()=>{st.level=st.level=='basic'?'adv':'basic';draw()};$('group').onchange=e=>{setMeter(e.target.value);sync();draw()};
+/* Separate views. Same audio engine, source, scene, and editable data stay mounted. */
+const GROUP={'free':'自由拍','2/4':'2 拍（2/4）','3/4':'3 拍（3/4）','4/4':'4 拍（4/4）','2/2':'2 大拍（2/2）','6/8':'2 大拍（6/8）'};
+const drawBasicSession=()=>{
+ const inLive=RhythmLive.active||phaseLiveStarting, inJob=!!job, box=$('basicSession');
+ box.hidden=!(Y||song||inLive||inJob);
+ $('basicSessionText').textContent=inLive?'智慧跟拍聆聽中':inJob?'分析或錄音進行中':Y?'目前已連結 YouTube 影片':song?'目前已載入音檔':'';
+ $('basicLiveStop').hidden=!inLive;$('basicCancel').hidden=!cancelJob;$('basicSolo').hidden=!(Y||song)||inJob||inLive;
+};
+const drawLevel=()=>{
+ const b=st.level==='basic';document.body.classList.toggle('basic',b);
+ for(const e of $('level').querySelectorAll('button[data-l]')){const selected=e.dataset.l===st.level;e.classList.toggle('sel',selected);e.setAttribute('aria-pressed',String(selected))}
+ const s=$('group'),k=GROUP[st.meter]?'':st.meter;
+ if(s.dataset.k!==k){s.dataset.k=k;s.replaceChildren(...Object.entries(GROUP).concat(k?[[k,k+' 拍號（進階設定）']]:[]).map(([v,n])=>{const o=document.createElement('option');o.value=v;o.textContent=n;return o}))}s.value=st.meter;
+ $('subl').hidden=false;$('keyrow').hidden=b||st.key<0;
+ const cells=$('cells');cells.setAttribute('aria-label',b?'節拍指示':'重音設定，點選格子切換強、中、弱或靜音');
+ for(const cell of cells.children)cell.disabled=b;
+ const standardSub=st.meter==='6/8'?st.sub===0||st.sub===1:st.sub===1;
+ const complex=!GROUP[st.meter]||!standardSub||st.unit!==defaultUnit(st.meter)||st.groups.join('+')!==meterGroups(st.meter).join('+');
+ $('basicRhythm').hidden=!complex;
+ $('basicRhythm').textContent=complex?'目前保留進階節奏：'+$('unit').textContent:'';
+ drawBasicSession();
+};
+const setLevel=level=>{
+ if(!['basic','adv'].includes(level)||st.level===level)return;
+ st.level=level;draw();
+ if(level==='adv'&&!TABS.includes(st.tab))openTab('sync');
+};
+$('level').onclick=e=>{const button=e.target.closest('button[data-l]');if(button)setLevel(button.dataset.l)};
+$('group').onchange=e=>{if(setMeter(e.target.value))setSubdivision(e.target.value==='6/8'?0:1);draw()};
+$('basicSessionBack').onclick=()=>{setLevel('adv');openTab(RhythmLive.active||phaseLiveStarting||song?'map':Y?'sync':TABS.includes(st.tab)?st.tab:'sync')};
+$('basicSolo').onclick=()=>{if(job||RhythmLive.active||phaseLiveStarting)return;if(Y)yClose();if(playing)stop();drop();res=null;before=null;draw();say('已解除音樂同步，分析時間軸仍保留。')};
+$('basicLiveStop').onclick=()=>{phaseStopLive();drawBasicSession()};
+$('basicCancel').onclick=()=>cancelJob?.();
+const basicLookDialog=$('basicLookDialog');
+$('basicLook').onclick=()=>{const pane=$('p-look');$('basicLookBody').append(pane);pane.hidden=false;basicLookDialog.showModal()};
+$('basicLookClose').onclick=()=>basicLookDialog.close();
+basicLookDialog.addEventListener('close',()=>{const pane=$('p-look');$('side').insertBefore(pane,$('p-map'));pane.hidden=st.tab!=='look'});
 /* compact panels */
-const TABS=['sync','file','look'],openTab=t=>{for(const k of TABS){$('p-'+k).hidden=k!=t;document.querySelector(`[data-tab=${k}]`).setAttribute('aria-expanded',k==t)}st.tab=t||'';keep()};
-document.querySelector('.tabs').onclick=e=>{const t=e.target.dataset.tab;if(t)openTab(st.tab==t?'':t)};
+const TABS=['sync','file','look','map'],openTab=t=>{for(const k of TABS){$('p-'+k).hidden=k!=t;document.querySelector(`[data-tab=${k}]`).setAttribute('aria-expanded',k==t)}st.tab=t||'';keep()};
+$('mapLinkSync').onclick=$('mapLinkFile').onclick=()=>openTab('map');document.querySelector('.tabs').onclick=e=>{const t=e.target.dataset.tab;if(t)openTab(st.tab==t?'':t)};
 $('zoom').onclick=e=>{e.stopPropagation();const b=document.body.classList.toggle('wide');$('zoom').textContent=b?'縮小場景':'放大場景';$('zoom').setAttribute('aria-pressed',b)};
 /* one song = one entry; the same fields go into the list and into a shared link */
-let cur=null;const SITE='https://sayuyu926.github.io/coin-metronome/';
-const entry=name=>({name,bpm:st.bpm,meter:st.meter,lv:[...st.lv],sub:st.sub,tone:st.tone,key:st.key<0?null:st.key,vid:Y?.id||(noEmbed?vid($('q').value):null)||undefined,anchor:Y?.anchor??undefined});
-const summary=r=>[r.bpm?Math.round(r.bpm)+' BPM':'',r.meter,r.sub>1?`每格分 ${r.sub} 下`:'',r.key==null?'':keyName(r.key),r.vid?'附 YouTube 影片':''].filter(Boolean).join('，');
-const okLv=(m,l)=>Array.isArray(l)&&METERS[m]&&l.length==METERS[m][0].length&&l.every(v=>[0,1,2,3].includes(v));
-const setAll=r=>{before={bpm:st.bpm,meter:st.meter,lv:[...st.lv],key:st.key,sub:st.sub,tone:st.tone};if(r.bpm)st.bpm=lim(r.bpm);if(METERS[r.meter]){setMeter(r.meter);if(okLv(r.meter,r.lv))st.lv=[...r.lv]}if([1,2,3,4].includes(r.sub)){st.sub=r.sub;sb=0}if(['coin','wood','beep','click'].includes(r.tone))st.tone=r.tone;st.key=r.key??-1};
-const useSong=r=>{$('cands').replaceChildren();$('q').value=r.vid?'https://www.youtube.com/watch?v='+r.vid:'';ytLink();if(r.vid&&!noEmbed){openTab('sync');return yLoad(r.vid,r)}yClose();drop();setAll(r);cur=r.name;res=null;before=null;draw();say(`已套用「${r.name}」。`)};
+let cur=null;const SITE=location.href.split('#')[0];
+const entry=name=>({name,bpm:st.bpm,meter:st.meter,lv:[...st.lv],sub:st.sub,unit:st.unit,groups:[...st.groups],tone:st.tone,key:st.key<0?null:st.key,vid:Y?.id||(noEmbed?vid($('q').value):null)||undefined,anchor:Y?.anchor??undefined});
+const summary=r=>[r.bpm?unitSymbol(validUnit(r.unit)?r.unit:legacyUnit(r.meter))+' = '+Math.round(r.bpm)+' BPM':'',r.meter==='free'?'自由拍':r.meter,r.groups?.some(g=>g>1)?r.groups.join('+'):'',r.sub===0?'只打大拍':r.sub>1?'每格分 '+r.sub+' 下':'',r.key==null?'':keyName(r.key),r.vid?'附 YouTube 影片':''].filter(Boolean).join('，');
+const setAll=r=>{before=snapSettings();if(r.bpm)st.bpm=lim(r.bpm);if(ensureMeter(r.meter)){setMeter(r.meter);if(okLv(r.meter,r.lv))st.lv=[...r.lv];st.unit=r.meter==='free'?'q':validUnit(r.unit)?r.unit:legacyUnit(r.meter);st.groups=validGroups(r.meter,r.groups)?[...r.groups]:meterGroups(r.meter)}if([0,1,2,3,4].includes(r.sub)){st.sub=r.sub;sb=0}rhythmChanged(true);if(['coin','wood','beep','click'].includes(r.tone))st.tone=r.tone;st.key=r.key??-1};
+const useSong=r=>{$('cands').replaceChildren();$('q').value=r.vid?'https://www.youtube.com/watch?v='+r.vid:'';ytLink();if(r.vid&&!noEmbed){setLevel('adv');openTab('sync');return yLoad(r.vid,r)}yClose();drop();setAll(r);cur=r.name;res=null;before=null;draw();say(`已套用「${r.name}」。`)};
 const drawSongs=()=>{const s=$('recent'),o=(v,t)=>{const e=document.createElement('option');e.value=v;e.textContent=t;return e};s.replaceChildren(o('',st.recent.length?`記住的歌（${st.recent.length}）`:'還沒有記住的歌'),...st.recent.map((r,i)=>o(i,`${r.name}　${r.bpm?Math.round(r.bpm):'—'} BPM`)));const i=st.recent.findIndex(r=>Y?r.vid==Y.id:r.name==cur);s.value=i<0?'':i;s.disabled=!st.recent.length};
 $('recent').onchange=e=>{const r=st.recent[e.target.value];if(r)useSong(r)};
-const packed=r=>{const p=new URLSearchParams({n:r.name,b:r.bpm,m:r.meter,l:r.lv.join(''),s:r.sub,t:r.tone});if(r.key!=null)p.set('k',r.key);if(r.vid)p.set('v',r.vid);if(r.anchor!=null)p.set('a',r.anchor.toFixed(3));return SITE+'#'+p};
-const unpack=h=>{const p=new URLSearchParams(h.replace(/^#/,'')),b=+p.get('b'),m=p.get('m'),l=[...(p.get('l')||'')].map(Number),k=p.get('k'),v=p.get('v'),a=p.get('a');if(!p.get('n')||!(b>=30&&b<=300)||!okLv(m,l))return null;return{name:p.get('n').slice(0,80),bpm:lim(b),meter:m,lv:l,sub:[1,2,3,4].includes(+p.get('s'))?+p.get('s'):1,tone:p.get('t'),key:/^\d+$/.test(k||'')&&+k<24?+k:null,vid:/^[\w-]{11}$/.test(v||'')?v:undefined,anchor:v&&a&&Math.abs(+a)<1e5?+a:undefined}};
+const packed=r=>{const p=new URLSearchParams({n:r.name,b:r.bpm,m:r.meter,l:r.lv.join(''),s:r.sub,u:validUnit(r.unit)?r.unit:legacyUnit(r.meter),g:(validGroups(r.meter,r.groups)?r.groups:meterGroups(r.meter)).join('+'),t:r.tone});if(r.key!=null)p.set('k',r.key);if(r.vid)p.set('v',r.vid);if(r.anchor!=null)p.set('a',r.anchor.toFixed(3));return SITE+'#'+p};
+const unpack=h=>{const p=new URLSearchParams(h.replace(/^#/,'')),b=+p.get('b'),m=p.get('m'),l=[...(p.get('l')||'')].map(Number),k=p.get('k'),v=p.get('v'),a=p.get('a');if(!p.get('n')||!(b>=20&&b<=300)||!okLv(m,l))return null;return{name:p.get('n').slice(0,80),bpm:lim(b),meter:m,lv:l,sub:p.has('s')&&[0,1,2,3,4].includes(+p.get('s'))?+p.get('s'):1,unit:validUnit(p.get('u'))?p.get('u'):legacyUnit(m),groups:validGroups(m,(p.get('g')||'').split('+').map(Number))?(p.get('g')||'').split('+').map(Number):meterGroups(m),tone:p.get('t'),key:/^\d+$/.test(k||'')&&+k<24?+k:null,vid:/^[\w-]{11}$/.test(v||'')?v:undefined,anchor:v&&a&&Math.abs(+a)<1e5?+a:undefined}};
 const sayS=(m,e)=>{$('smsg').textContent=m;$('smsg').className='status'+(e?' err':'')};
 const named=()=>$('sname').value.trim()||`${Math.round(st.bpm)} BPM 的歌`;
 const same=(a,b)=>a.vid&&b.vid?a.vid==b.vid:a.name==b.name;
@@ -405,9 +611,9 @@ $('guse').onclick=()=>{$('got').close();const r=gift;st.recent=[r,...st.recent.f
 /* meter by ear: only the first beat of each bar is tapped */
 let bars=[];const BY={1:[1,2,3,4,5,6,7],3:[0,2,3,4]};
 const barTap=async ts=>{if(src||job)return;if(Y&&!yLive())return say('請先播放影片，再點每小節第一拍。');try{await audio()}catch{return}if(bars.length&&ts-bars.at(-1)>9000)bars=[];bars.push(ts);const n=bars.length;clearTimeout(barTap.h);barTap.h=setTimeout(()=>{bars=[];$('bar').textContent='只點每小節第一拍'},9000);if(n<3)return $('bar').textContent=`再點 ${3-n} 個第一拍`;
-  const a=bars.slice(-6),gap=(a.at(-1)-a[0])/1000/(a.length-1),x=gap*st.bpm*rt()/60,k=Math.round(x),div=METERS[st.meter][1]==3?3:1;$('bar').textContent='可以繼續點';const m=div==3?{2:'6/8',3:'9/8',4:'12/8'}[k]:METERS[k+'/4']?k+'/4':null;
-  if(!m||Math.abs(x-k)>.3)return say(`算出來一小節約 ${x.toFixed(1)} 拍，對不上常見拍號。請先用「跟著點 4 下」對好速度，再試一次。`,1);
-  const t=ctx.currentTime-(performance.now()-a.at(-1))/1000;if(Y){Y.k=null;Y.b=0}if(st.meter!=m)setMeter(m);draw();alignAt(t);draw();say(`一小節 ${k} 拍，拍號設成 ${m}，第一拍也對齊了。`)};
+  const a=bars.slice(-6),gap=(a.at(-1)-a[0])/1000/(a.length-1),x=gap*st.bpm*rt()/60,div=beatLen(),count=x*div,k=Math.round(count),den=meterParts(st.meter)[1],m=ensureMeter(k+'/'+den)?k+'/'+den:null;$('bar').textContent='可以繼續點';
+  if(!m||Math.abs(x-k/div)>.3)return say(`算出來一小節約 ${x.toFixed(1)} 個速度單位，無法匹配拍號。請確認主拍音符與速度後再試。`,1);
+  const t=ctx.currentTime-(performance.now()-a.at(-1))/1000,unit=st.unit;if(Y){Y.k=null;Y.b=0}if(st.meter!=m){setMeter(m);st.unit=unit}draw();alignAt(t);draw();say(`已依目前主拍單位判定為 ${m}（每小節 ${k} 個${DEN_NAMES[den]}），第一拍也對齊了。`)};
 $('bar').onpointerdown=e=>barTap(e.timeStamp);$('bar').onkeydown=e=>{if(!e.repeat&&/Enter|Space/.test(e.code)){e.preventDefault();barTap(e.timeStamp)}};
 $('useit').onclick=()=>{const u=res?.use;if(!u)return;res.use=null;if(Y){Y.k=null;Y.b=0}if(u.meter!=st.meter)setMeter(u.meter);st.key=u.key;draw();if(Y&&u.anchor!=null){Y.anchor=u.anchor;ySync();ySave()}else if(!Y&&playing)alignAt(u.t);draw();say(st.level=='basic'?'已套用。':'已套用。拍號聽起來不對時，用「找拍號」再點一次。')};
 /* song facts on the website: Deezer's public catalogue, loaded inside a sandboxed frame so its script cannot touch this page */
@@ -417,8 +623,8 @@ const tidy=t=>t.replace(/[\[(【（《][^\])】）》]*(?:mv|official|video|audi
 const glinks=t=>[['BPM','速度'],['time signature 拍號','拍號'],['key 調性','調性']].map(([w,n])=>({url:'https://www.google.com/search?q='+encodeURIComponent(t+' '+w),title:'用 Google 查'+n}));
 const lookup=async text=>{text=tidy(text);if(!text)return say('請輸入歌名或歌手。',1);const ab=new AbortController();busy('link',()=>ab.abort());$('cands').replaceChildren();say('正在查歌曲資料…');let l=null;try{l=await deezer(text,ab.signal)}catch{}busy(null);if(ab.signal.aborted)return say('已取消。');
   const box=$('cands'),foot=document.createElement('p');foot.className='small';for(const g of glinks(text)){const a=document.createElement('a');a.href=g.url;a.target='_blank';a.rel='noopener';a.textContent=g.title;foot.append(a,' ')}
-  for(const t of l||[]){if(!t?.title)continue;const b=document.createElement('button'),s=document.createElement('small'),v=+t.bpm,bpm=v>=30&&v<=300?v:null;b.append([t.title,t.artist].filter(Boolean).join('，').slice(0,120));s.textContent=[bpm?Math.round(bpm)+' BPM':'沒有速度資料',String(t.album||'').slice(0,60),String(t.date||'').slice(0,4).replace('0000','')].filter(Boolean).join('　');b.append(s);
-    b.onclick=()=>{const name=[t.title,t.artist].filter(Boolean).join('，').slice(0,120);const u=/^https:\/\/www\.deezer\.com\//.test(t.link||'')?[{url:t.link,title:'Deezer'}]:[];box.replaceChildren();if(Y&&!st.recent.some(x=>x.vid==Y.id))Y.title=name;before={bpm:st.bpm,meter:st.meter,lv:[...st.lv],key:st.key,sub:st.sub,tone:st.tone};if(bpm)st.bpm=lim(bpm);cur=name;res={name,bpm,meter:null,key:null,w:[bpm?'Deezer 資料':'','',''],note:[t.album&&'專輯：'+String(t.album).slice(0,80),t.date&&t.date!='0000-00-00'&&'發行：'+String(t.date).slice(0,10)].filter(Boolean).join('　'),src:[...u,...glinks(name)]};draw();say(bpm?'已套用速度。拍號和調性可以用「自動聽」，或點下面的搜尋連結。':'這首沒有速度資料，請用「跟著點 4 下」或「自動聽」。')};box.append(b)}
+  for(const t of l||[]){if(!t?.title)continue;const b=document.createElement('button'),s=document.createElement('small'),v=+t.bpm,bpm=v>=20&&v<=300?v:null;b.append([t.title,t.artist].filter(Boolean).join('，').slice(0,120));s.textContent=[bpm?Math.round(bpm)+' BPM':'沒有速度資料',String(t.album||'').slice(0,60),String(t.date||'').slice(0,4).replace('0000','')].filter(Boolean).join('　');b.append(s);
+    b.onclick=()=>{const name=[t.title,t.artist].filter(Boolean).join('，').slice(0,120);const u=/^https:\/\/www\.deezer\.com\//.test(t.link||'')?[{url:t.link,title:'Deezer'}]:[];box.replaceChildren();if(Y&&!st.recent.some(x=>x.vid==Y.id))Y.title=name;before=snapSettings();if(bpm)st.bpm=lim(bpm);cur=name;res={name,bpm,meter:null,key:null,w:[bpm?'Deezer 資料':'','',''],note:[t.album&&'專輯：'+String(t.album).slice(0,80),t.date&&t.date!='0000-00-00'&&'發行：'+String(t.date).slice(0,10)].filter(Boolean).join('　'),src:[...u,...glinks(name)]};draw();say(bpm?'已套用速度。拍號和調性可以用「自動聽」，或點下面的搜尋連結。':'這首沒有速度資料，請用「跟著點 4 下」或「自動聽」。')};box.append(b)}
   box.append(foot);say(!l?'現在連不上歌曲資料庫，可以改用下面的搜尋連結。':l.length?'請選出正確的那一首：':'找不到這首歌，可以改用下面的搜尋連結。',!l)};
 $('info').onclick=()=>{if(!job)lookup(Y?.title||$('q').value)};
 if(!noEmbed&&navigator.mediaDevices?.getDisplayMedia&&navigator.userAgentData&&!navigator.userAgentData.mobile)$('tabhear').hidden=false;
@@ -451,9 +657,199 @@ const drawLook=()=>{for(const k of ['who','skin','face','pet','place','time'])fo
   $('realt').checked=st.realt;$('time').hidden=st.realt;$('realw').checked=st.realw;$('realwx').hidden=noEmbed;const real=st.realw&&!noEmbed;$('wherebox').hidden=!real;$('wxm').hidden=real;$('wxm').value=st.wxm;$('wxm').style.marginTop=noEmbed?'12px':'';$('where').value=st.loc;const c=st.items=='coin';$('items').checked=c;$('purse').hidden=$('resetrow').hidden=!c;$('reset').disabled=!st.coins&&!arm;lookNote()};
 setInterval(()=>{lookNote();if(!document.hidden)weather()},3e4);document.addEventListener('visibilitychange',()=>{if(!document.hidden)weather()});
 
+/* Phase 2: source-aware timeline, automatic settings, and live capture. */
+let phaseMode='sections', phaseUI=null, phaseMap=null, phaseContext=null, phasePlan=null, phaseCursor=null, phaseToken='', phaseApplying=false, phaseLiveMute=false, phaseLiveStarting=false, phaseLiveEpoch=0, phaseAbort=null, phaseLiveSession=null, phaseLiveLast=null, phaseLastPaint=0;
+const phaseDrafts=new Map();try{const m=localStorage.getItem('metro2Mode');if(['fixed','smart','sections'].includes(m))phaseMode=m}catch{}
+const phaseContextId=c=>c?.id||((c?.type||c?.source||'manual')+':'+(c?.name||'')+':'+Math.round((c?.duration||0)*100));
+const phaseMatch=(a,b)=>!!a&&!!b&&phaseContextId(a)===phaseContextId(b);
+const phaseFileContext=(name,duration,type='file')=>({type,source:type,name,duration,id:type+':'+name+':'+Math.round(duration*100)});
+const phaseYContext=()=>Y?{type:'youtube',source:'youtube',name:Y.title||('YouTube '+Y.id),id:'youtube:'+Y.id,duration:Number(Y.p?.getDuration?.())||phaseContext?.duration||0}:null;
+const phasePosition=()=>Y?Number(Y.p?.getCurrentTime?.())||0:song?here():phaseLiveSession?Math.max(0,(performance.now()-phaseLiveSession.origin)/1000):0;
+const phaseCurrentContext=()=>Y?phaseYContext():song?.context||null;
+const phaseYTimeline=()=>!!(Y&&phaseMap&&phaseMatch(phaseContext,phaseYContext())&&phaseMode!=='fixed'&&!RhythmLive.active&&!phaseLiveStarting);
+const phaseOwnedMap=()=>song?.map|| (phaseYTimeline()?phaseMap:null);
+const phaseInvalidate=()=>{phasePlan=null;phaseCursor=null;phaseToken='';};
+const phasePublishMap=(map,context,{show=true}={})=>{
+ if(phaseContext&&phaseMap)phaseDrafts.set(phaseContextId(phaseContext),phaseMap);
+ const normalized=map?RhythmTimeline.normalize(map,{...snapSettings(),duration:context?.duration}):null;
+ phaseContext=context||null;phaseMap=normalized;
+ if(normalized&&context)phaseDrafts.set(phaseContextId(context),normalized);
+ if(song&&phaseMatch(song.context,context))song.map=normalized;
+ if(show&&phaseUI){if(normalized)phaseUI.setMap(normalized,context,{notify:false});else {phaseUI.reset?.();phaseUI.setMode(phaseMode,{notify:false})}phaseUI.setContext?.(context||{type:'manual',source:'manual',name:'尚未載入樂曲',duration:0})}
+ phaseInvalidate();
+ if(Y&&phaseYTimeline()){Y.anchor=normalized.sections[0]?.anchor??0;if(yLive()){if(!playing)yStart();else phaseSync('youtube')}}
+ if(src&&song?.map)phaseSync('file');
+ return normalized;
+};
+const phaseAdoptSource=(context)=>{if(!context)return;const existing=phaseDrafts.get(phaseContextId(context))|| (phaseMatch(phaseContext,context)?phaseMap:null);phasePublishMap(existing||null,context)};
+const phaseSetMode=(mode,notify=true)=>{
+ if(!['fixed','smart','sections'].includes(mode))return;
+ if(mode!=='smart'&&(RhythmLive.active||phaseLiveStarting))phaseStopLive();
+ phaseMode=mode;try{localStorage.setItem('metro2Mode',mode)}catch{}
+ phaseUI?.setMode(mode,{notify:false});
+ phaseInvalidate();
+ if(Y){if(phaseYTimeline()){Y.anchor=phaseMap.sections[0]?.anchor??0;if(yLive()){if(!playing)yStart();else phaseSync('youtube')}}else if(ctx&&playing)ySync()}
+ if(song?.map){if(src)phaseSync('file');else if(mode!=='fixed'){const s=phaseMap?.sections?.find(x=>pos>=x.start&&pos<x.end)||phaseMap?.sections?.[0];if(s)phaseApplySettings(s)}}
+ if(notify)phaseUI?.setAnalysisStatus(mode==='fixed'?'使用目前主畫面的固定 BPM 與拍號。':mode==='smart'?'依偵測拍點跟隨速度，已手動修正的段落優先。':'依時間軸的 BPM、拍號與第一拍切換。');
+};
+const phaseCompile=(type)=>{
+ const map=type==='file'?song?.map:phaseMap;if(!map)return null;
+ const dur=type==='file'?song.buf.duration:(Number(Y?.p?.getDuration?.())||map.duration);
+ const nudge=type==='file'?song.nudge||0:0;
+ const settings={...snapSettings(),anchor:type==='file'?map.sections[0]?.anchor??0:Y?.anchor??0};
+ // Original fixed mode preserves manual meter/accents and uniform BPM.
+ const k=[type,phaseMode,st.sub,nudge,dur,phaseMode==='fixed'?[st.bpm,st.meter,st.unit].join('|'):'map'].join(';');
+ if(phasePlan&&phaseToken===k)return phasePlan;
+ phasePlan=RhythmTimeline.compile(map,{mode:phaseMode,settings,sub:st.sub,nudge,duration:dur});phaseToken=k;return phasePlan;
+};
+const phaseSync=type=>{if(!ctx)return;phaseInvalidate();cancelHits();q=[];const p=phaseCompile(type);if(!p)return;
+ phaseCursor=type==='file'?Math.max(0,ctx.currentTime-t0+.025):Math.max(0,(ctx.currentTime+.025+lag()-Y.t0)*Y.rate);
+ if(type==='file'&&phaseMode!=='fixed'){const g=p.at(phaseCursor);if(g)phaseApplySettings(g)}
+};
+const phasePattern=e=>{
+ const m=e.meter,groups=m===st.meter&&validGroups(m,st.groups)?st.groups:meterGroups(m);
+ const lv=m===st.meter&&okLv(m,st.lv)?st.lv:ensureMeter(m)?[...METERS[m][0]]:levelsFor(m,groups);
+ return {groups,lv:st.sub===0&&!groupStarts(groups).includes(e.cell)?0:(lv[e.cell]||0)};
+};
+const phaseApplySettings=(e,drawNow=true)=>{
+ if(!e||!ensureMeter(e.meter)||!validUnit(e.unit))return;
+ const bpm=lim(e.bpm),changed=st.meter!==e.meter||st.unit!==e.unit||Math.abs(st.bpm-bpm)>=.15;
+ if(!changed)return;
+ if(st.meter!==e.meter){st.meter=e.meter;st.groups=meterGroups(e.meter);st.lv=[...METERS[e.meter][0]];if(st.sub===0&&!st.groups.some(g=>g>1))st.sub=1;}
+ st.unit=e.meter==='free'?'q':e.unit;st.bpm=bpm;
+ if(drawNow){phaseApplying=true;try{draw()}finally{phaseApplying=false}}
+};
+const phasePump=type=>{
+ if(type==='youtube'&&(!Y||Y.t0==null||Y.state!==1))return;
+ const plan=phaseCompile(type);if(!plan)return;
+ const now=ctx.currentTime,scale=type==='youtube'?Y.rate:1;
+ const mediaNow=type==='file'?now-t0:(now+lag()-Y.t0)*scale;
+ const horizon=mediaNow+(document.hidden?1.1:.115)*scale;
+ if(phaseCursor==null||phaseCursor<mediaNow-.24||phaseCursor>horizon+2)phaseCursor=Math.max(0,mediaNow+.005);
+ const from=phaseCursor,to=Math.min(plan.duration+1e-7,horizon);if(to<=from)return;
+ if(phaseMode!=='fixed'){const g=plan.at(Math.max(0,mediaNow));if(g&&g.steps*g.bpm/60*scale>80){stop();denseMessage();return}}
+ plan.events(from,to,(e,g)=>{
+  const at=type==='file'?t0+e.time:Y.t0+e.time/scale-lag();
+  if(at<now-.02)return;
+  const {lv}=phasePattern(e),when=Math.max(now,at);
+  if(e.sub===0){hit(when,lv);q.push({t:when,cell:e.cell,len:e.len/scale,lv,mapEvent:phaseMode==='fixed'?null:e})}
+  else if(lv)hit(when,.5);
+ });
+ phaseCursor=to+1e-7;
+};
+const phaseSeek=sec=>{
+ sec=Math.max(0,Number(sec)||0);
+ if(Y){Y.p?.seekTo?.(sec,true);Y.t0=null;Y.s=[];phaseInvalidate();RhythmLive.reset?.();return}
+ if(song){const go=!!src;if(go)stop();pos=Math.min(song.buf.duration,sec);tick();phaseInvalidate();if(go)playSong();else if(song.map&&phaseMode!=='fixed'){const g=phaseCompile('file')?.at(pos);if(g)phaseApplySettings(g)}}
+ else phaseUI?.setAnalysisStatus('請先載入對應影片或重新選擇音檔，再跳到指定時間。');
+};
+const phaseEdit=(map,context)=>{
+ if(!map)return phasePublishMap(null,context,{show:false});
+ const m=phasePublishMap(map,context,{show:false});
+ if(!phaseMatch(phaseCurrentContext(),context)){phaseUI?.setAnalysisStatus('時間軸已載入。播放前請載入對應的 YouTube 影片或原音檔；音檔本身未儲存。');return}
+ if(phaseMode==='fixed')phaseSetMode('sections',false);
+ const s=m.sections.find(x=>phasePosition()>=x.start&&phasePosition()<x.end)||m.sections[0];if(s)phaseApplySettings(s);
+};
+const phaseSetMute=muted=>{phaseLiveMute=!!muted;if(out)out.gain.value=phaseLiveMute?0:(st.vol/100)**2;phaseUI?.setLive({active:RhythmLive.active||phaseLiveStarting,starting:phaseLiveStarting,muted:phaseLiveMute});drawBasicSession()};
+const phaseStopLive=()=>{phaseLiveEpoch++;phaseLiveStarting=false;RhythmLive.stop();phaseLiveSession=null;phaseLiveLast=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:'已停止聆聽，資料留在時間軸。',muted:false})};
+const phaseRecordEstimate=(e,bpm,meter,unit,anchor,now)=>{
+ const context=Y?phaseYContext():phaseLiveSession?.context;if(!context)return;
+ const observed=Math.max(0,now),duration=Math.max(context.duration||0,observed+.1),period=60/bpm,bar=period*(meterParts(meter)[0]/(UNIT_INFO[unit][0]*meterParts(meter)[1]));
+ const near=anchor+Math.floor(Math.max(0,observed-anchor)/Math.max(.1,bar))*bar;
+ const nextStart=Math.max(0,Math.min(observed,near)),current=phaseMatch(phaseContext,context)?phaseMap:null;
+ let ss=current?.sections?current.sections.map(s=>({...s})):[],lastSec=ss.at(-1);
+ if(!lastSec)ss=[{start:0,end:duration,bpm,meter,unit,anchor,confidence:e.confidence,meterConfidence:e.meterConfidence??0,manual:false,live:true}];
+ else if(!lastSec.manual&&observed>=lastSec.start+3&&(Math.abs(bpm-lastSec.bpm)>Math.max(4,lastSec.bpm*.045)||meter!==lastSec.meter||unit!==lastSec.unit)){
+   const start=Math.max(lastSec.start+.5,nextStart);lastSec.end=start;ss.push({start,end:duration,bpm,meter,unit,anchor,confidence:e.confidence,meterConfidence:e.meterConfidence??0,manual:false,live:true});
+ }else if(lastSec&&!lastSec.manual&&lastSec.live){lastSec.end=duration;lastSec.bpm=Math.round((lastSec.bpm*.68+bpm*.32)*10)/10;lastSec.confidence=e.confidence}
+ if(ss.length){ss.at(-1).end=duration;context.duration=duration;phasePublishMap({duration,bpm:ss[0].bpm,meter:ss[0].meter,unit:ss[0].unit,confidence:e.confidence,sections:ss,observedUntil:observed,live:true},context)}
+};
+const phaseLiveEstimate=e=>{
+ if(phaseMode!=='smart'||!phaseLiveSession||!e||!Number.isFinite(e.bpm)||e.confidence<.37)return;
+ const rate=Y?Y.rate:1;
+ if(Y&&(!yLive()||Y.state!==1))return;
+ const now=phasePosition(),wall=performance.now();
+ if(phaseLiveLast&&Y&&Math.abs(now-phaseLiveLast.pos-(wall-phaseLiveLast.wall)/1000*rate)>2.1){
+   RhythmLive.reset?.();phaseLiveLast={pos:now,wall};phaseUI?.setLive({active:true,starting:false,status:'已偵測影片跳轉，正在重新定位拍子。',muted:phaseLiveMute});return;
+ }
+ phaseLiveLast={pos:now,wall};
+ const session=phaseLiveSession,mc=Number(e.meterConfidence)||0;
+ if(mc>=.58&&ensureMeter(e.meter)){session.meterCount=session.candidate===e.meter?(session.meterCount||0)+1:1;session.candidate=e.meter}
+ else {session.meterCount=0;session.candidate=null}
+ const meter=mc>.80||session.meterCount>=2?e.meter:st.meter,unit=validUnit(e.unit)&&meter!=='free'?e.unit:st.unit;
+ const bpm=lim(e.bpm/rate);let anchor=now-Math.max(0,Number(e.age)||0)*rate;
+ if(Y&&Y.anchor!=null&&!e.anchorIsDownbeat){const pulse=now-Math.max(0,Number(e.latestBeatAge??e.age)||0)*rate,period=60/bpm;anchor=pulse-Math.round((pulse-Y.anchor)/period)*period}
+ if(Y){
+   phaseApplySettings({bpm,meter,unit});
+   if(Y.t0!=null){Y.anchor=anchor;Y.k=[st.bpm,st.meter,st.unit,st.sub,st.groups.join('+')].join('|');Y.b=st.bpm;Y.beats=st.lv.length/beatLen();ySync();if(!playing)yStart()}
+ }else{
+   phaseApplySettings({bpm,meter,unit});if(ctx&&ctx.state==='running'){const at=ctx.currentTime-Math.max(0,Number(e.age)||0);alignAt(at)}
+ }
+ phaseRecordEstimate(e,bpm,meter,unit,anchor,now);
+ phaseUI?.setLive({active:true,starting:false,status:'跟拍中・'+Math.round(bpm)+' BPM・'+meter+(mc<.58?'（拍號待確認）':''),muted:phaseLiveMute,estimate:e});
+};
+const phaseStartLive=source=>{
+ if(RhythmLive.active||phaseLiveStarting)return;
+ if(job)return phaseUI?.setLive({status:'請先完成或取消音檔／錄音分析。',active:false});
+ if(src)stop();
+ phaseSetMode('smart',false);phaseLiveStarting=true;phaseSetMute(true);
+ const token=++phaseLiveEpoch,context=Y?phaseYContext():{type:'live',source:'live',id:'live:'+Date.now(),name:'即時聆聽',duration:0};
+ phaseLiveSession={origin:performance.now(),context,candidate:null,meterCount:0};
+ phaseLiveLast=null;
+ phaseUI?.setLive({active:true,starting:true,status:'等待瀏覽器音訊分享權限。',muted:true});
+ // The initiating click directly invokes the browser permission chooser.
+ const request=RhythmLive.start({source,onEstimate:e=>{if(token===phaseLiveEpoch)phaseLiveEstimate(e)},onStatus:s=>{if(token===phaseLiveEpoch)phaseUI?.setLive({active:RhythmLive.active||phaseLiveStarting,starting:phaseLiveStarting,status:s.message,muted:phaseLiveMute,progress:s.progress})},onEnded:o=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:o?.reason==='manual'?'已停止聆聽。':'音訊分享已結束，可再次開始。',muted:false})}});
+ audio().catch(()=>{});
+ Promise.resolve(request).then(x=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;if(x&&phaseLiveSession){phaseLiveSession.origin=performance.now();phaseUI?.setLive({active:true,starting:false,status:Y?'請播放影片，正在收集拍點…':'正在收集拍點，未載入影片時以聆聽時間記錄。',muted:phaseLiveMute})}}).catch(err=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:err?.message||'無法取得音訊，請確認分享權限或改用麥克風。',muted:false})});
+};
+const phaseAnalyzeDecoded=async(a,name,type='file',known=null)=>{
+ const context=phaseFileContext(name,a.duration,type),stored=phaseDrafts.get(phaseContextId(context))||(phaseMatch(phaseContext,context)?phaseMap:null);
+ const ab=new AbortController();phaseAbort=ab;openTab('map');phaseUI?.setContext(context);phaseUI?.setProgress(.01,'正在準備完整音訊…');busy('file',()=>ab.abort());
+ const stopCheck=()=>{if(ab.signal.aborted)throw new DOMException('已取消','AbortError')};
+ try{
+  let r;
+  if(known){r=known;phaseUI?.setProgress(.9,'正在載入示範節拍…')}
+  else if(stored){r=stored;phaseUI?.setProgress(.9,'套用先前載入的手動修正時間軸…')}
+  else{
+   const SR=11025,oc=new OfflineAudioContext(1,Math.max(1,Math.floor(a.duration*SR)),SR),node=oc.createBufferSource();node.buffer=a;node.connect(oc.destination);node.start();
+   const rendered=await oc.startRendering();stopCheck();const samples=rendered.getChannelData(0);
+   phaseUI?.setProgress(.05,'正在逐段找出拍點、速度與拍號…');
+   const keyLength=Math.min(samples.length,SR*24),keyStart=Math.max(0,Math.floor((samples.length-keyLength)*.35));
+   const keyPromise=keyLength>=SR*6.2?crunch(samples.slice(keyStart,keyStart+keyLength),SR).catch(()=>null):Promise.resolve(null);
+   r=await RhythmAnalysis.analyzeTrack(samples,SR,{signal:ab.signal,onProgress:(p,m)=>{if(ab.signal.aborted)return;const progress=typeof p==='number'?p:Number(p?.progress)||0;phaseUI?.setProgress(.05+Math.min(1,Math.max(0,progress))*.9,m||p?.message||'正在分析整首樂曲…')}});stopCheck();
+   const k=await keyPromise;stopCheck();if(k){r.key=k.key;r.keySure=k.keySure}
+  }
+  stopCheck();r.duration=a.duration;
+  const map=RhythmTimeline.normalize(r,{...snapSettings(),duration:a.duration}),first=map.sections[0];
+  const bpm=Number.isFinite(r.bpm)?lim(r.bpm):first.bpm,meter=ensureMeter(r.meter)?r.meter:first.meter,unit=validUnit(r.unit)?r.unit:first.unit;
+  const source={buf:a,beats:map.beats?.length>=2?map.beats:[0,60/bpm],down:0,bpm,unit,meter,nudge:0,map,context};
+  apply({name,bpm,meter,key:Number.isInteger(r.key)?r.key:null,w:[(r.confidence||0)>.55?'音訊估計':'請確認速度',(r.meterConfidence||0)>.55?'音訊推測':'請確認拍號',r.keySure?'代表片段推測':'未確認'],note:stored?'已還原已編輯的時間軸；音檔保留在此裝置。':known?'示範使用已知的段落設定，供立即測試。':'完整樂曲已分析；拍號、強拍與變速位置為推測，請於時間軸修正。'},source);
+  st.unit=unit;draw();phasePublishMap(map,context);phaseUI?.setProgress(1,'完成・'+map.sections.length+' 個段落');phaseUI?.setAnalysisStatus(known?'示範音訊使用已知節拍設定，請播放並觀察主畫面。':stored?'已套用先前載入的修正時間軸。':'完整分析完成。請核對低信心段落及第一拍位置。');
+  say('分析完成，請按「播放／停止」或在時間軸拖動。');return true;
+ }catch(e){if(ab.signal.aborted||e?.name==='AbortError'){phaseUI?.setProgress(null,'分析已取消。');say('已取消分析。');return false}phaseUI?.setProgress(null,'分析未完成。');throw e}
+ finally{if(phaseAbort===ab)phaseAbort=null;busy(null)}
+};
+const phaseDemo=async()=>{
+ if(job)return;phaseStopLive();yClose();drop();await audio();
+ const sr=22050,descs=[{bars:5,bpm:96,meter:'4/4',unit:'q',n:4,d:1},{bars:7,bpm:132,meter:'3/4',unit:'q',n:3,d:1},{bars:7,bpm:84,meter:'6/8',unit:'dq',n:6,d:3}];
+ let cursor=0,sections=[],beats=[],pulses=[];
+ for(const d of descs){const start=cursor,step=60/d.bpm/d.d;for(let b=0;b<d.bars;b++)for(let j=0;j<d.n;j++){const t=start+(b*d.n+j)*step;pulses.push({t,gain:j===0?.8:j===3&&d.n===6?.57:.28,hz:j===0?860:j===3&&d.n===6?640:410});if(j%d.d===0)beats.push(t)}cursor=start+d.bars*d.n*step;sections.push({start,end:cursor,bpm:d.bpm,meter:d.meter,unit:d.unit,anchor:start,confidence:1,meterConfidence:1,manual:false,beats:beats.filter(t=>t>=start&&t<cursor)})}
+ const b=ctx.createBuffer(1,Math.ceil(cursor*sr),sr),x=b.getChannelData(0);for(const p of pulses){const a=Math.floor(p.t*sr);for(let k=0;k<sr*.06&&a+k<x.length;k++)x[a+k]+=p.gain*Math.sin(2*Math.PI*p.hz*k/sr)*Math.exp(-k/(sr*.009))}
+ phaseSetMode('sections',false);
+ try{await phaseAnalyzeDecoded(b,'變速／換拍示範','demo',{duration:b.duration,bpm:96,meter:'4/4',unit:'q',confidence:1,meterConfidence:1,beats,sections,key:null})}catch(e){say('示範無法載入。'+(e?.message||''),1)}
+};
+const phaseToggle=()=>{if(Y)return toggle();if(src)return stop();if(song)return playSong();return toggle()};
+const phaseTick=()=>{if(!phaseUI)return;const now=performance.now();if(now-phaseLastPaint<180)return;phaseLastPaint=now;phaseUI.setPosition(phasePosition());phaseUI.setPlayback?.(!!playing||!!src||Y?.state===1)};
+const phaseInit=()=>{
+ phaseUI=RhythmMapUI.mount({onMode:phaseSetMode,onChange:phaseEdit,onSeek:phaseSeek,getPosition:phasePosition,getSettings:()=>snapSettings(),onLiveStart:phaseStartLive,onLiveStop:phaseStopLive,onLiveMute:phaseSetMute,onAnalyzeCancel:()=>phaseAbort?.abort(),onDemo:phaseDemo,onTogglePlayback:phaseToggle});
+ phaseUI.setMode(phaseMode,{notify:false});
+ setInterval(phaseTick,250);
+ addEventListener('pagehide',()=>{if(RhythmLive.active||phaseLiveStarting)phaseStopLive();phaseAbort?.abort()});
+};
+
 const boot=d=>{if(d?.st){load(d.st);homeLoc();res=d.res||null;$('q').value=d.q||'';ytLink()}draw()};
 try{load(JSON.parse(localStorage.getItem('metro1')))}catch{}homeLoc();
-draw();$('q').oninput=()=>{ytLink();keep()};ytLink();window.claude?.hot?.ready?.(boot);openTab(TABS.includes(st.tab)?st.tab:'');receive();weather();Scene.disc?.($('disc'));
+phaseInit();draw();$('q').oninput=()=>{ytLink();keep()};ytLink();window.claude?.hot?.ready?.(boot);openTab(TABS.includes(st.tab)?st.tab:'');receive();weather();Scene.disc?.($('disc'));
 window.claude?.use?.('sample').then(s=>sample=s,()=>{});
 }
-</script></body></html>
+</script><script src="theme-ui.js"></script></body></html>

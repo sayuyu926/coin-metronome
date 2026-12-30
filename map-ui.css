@@ -1,0 +1,76 @@
+/* Phase 2: timeline controls use the original metronome's pixel palette. */
+.tabs:has([data-tab="map"]){grid-template-columns:repeat(4,minmax(0,1fr))}
+.tabs:has([data-tab="map"]) button{font-size:14.5px;line-height:1.35}
+#p-map{padding:12px 12px 18px}
+.rm-root{display:grid;gap:10px;color:var(--ink)}
+.rm-box{border:2px solid var(--edge);background:var(--panel);box-shadow:inset 0 1px var(--trim);padding:12px;min-width:0}
+.rm-box h2{font-size:18px;line-height:1.25;margin:0 0 10px}
+.rm-box h3{font:16px/1.35 Cubic,"PingFang TC","Microsoft JhengHei",sans-serif;margin:0 0 8px}
+.rm-mode-buttons,.rm-pair-buttons{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.rm-mode-buttons{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rm-root button{font-size:14px;min-height:40px;padding:5px 8px 7px;line-height:1.4}
+.rm-root button:active{padding:8px 8px 4px}
+.rm-mode-buttons button{padding-inline:4px;word-break:keep-all}
+.rm-mode-desc{margin-top:8px;min-height:2.7em}
+.rm-live{border-top:1px solid var(--rule);margin-top:12px;padding-top:12px}
+.rm-live .rm-mute{font-size:13.5px;line-height:1.35;margin-top:8px}
+.rm-live #rm-mute{flex-shrink:0}
+.rm-live-status{font-weight:600;color:var(--act);overflow-wrap:anywhere}
+.rm-live>button{margin-top:7px;width:100%}
+.rm-progress{display:grid;gap:8px;align-items:center}
+.rm-progress progress{width:100%;height:14px;accent-color:var(--goldlo);border:1px solid var(--edge);border-radius:0}
+.rm-progress progress::-webkit-progress-bar{background:var(--well)}
+.rm-progress progress::-webkit-progress-value{background:var(--gold)}
+.rm-progress button{justify-self:start}
+.rm-status{font-size:13.5px;background:var(--well);border-left:3px solid var(--trim);padding:8px 10px;overflow-wrap:anywhere}
+.rm-status:empty{display:none!important}
+.rm-status.err{border-left-color:var(--err);color:var(--err)}
+.rm-header,.rm-current,.rm-action-row,.rm-seg-head,.rm-pager{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.rm-header{justify-content:space-between;align-items:center;margin-bottom:8px}
+.rm-header h2{flex:1;margin:0}
+.rm-header button{font-size:13px;min-height:36px}
+.rm-current{flex-direction:column;align-items:flex-start;border:1px solid var(--rule);background:var(--well);padding:7px 9px;line-height:1.35;margin-bottom:10px}
+.rm-current b{font-variant-numeric:tabular-nums;font-size:16px}
+.rm-current .small{margin:0}
+.rm-song{font:15px/1.4 Cubic,"PingFang TC","Microsoft JhengHei",sans-serif;overflow-wrap:anywhere;margin-bottom:2px}
+.rm-song:empty{display:none}
+.rm-summary{font-variant-numeric:tabular-nums;margin-bottom:8px}
+.rm-plot{position:relative;border:1px solid var(--rule);height:70px;background:var(--well);overflow:hidden;margin-top:8px}
+.rm-strip{position:absolute;inset:0;display:flex;align-items:flex-end;overflow:hidden}
+.rm-root .rm-block{position:relative;flex-grow:1;flex-shrink:1;min-width:0;height:100%;border:0;border-right:1px solid var(--rule);box-shadow:none;background:transparent;display:flex;justify-content:center;align-items:flex-end;overflow:hidden;padding:0 0 3px;color:var(--on);font:12px/1.2 Cubic,"PingFang TC",sans-serif;isolation:isolate}
+.rm-root .rm-block::before{content:"";position:absolute;bottom:0;left:0;right:0;height:var(--rm-height,60%);z-index:-1;background:#d2a44d;border-top:2px solid #b9761f}
+.rm-root .rm-block[data-band="1"]::before{background:#7fa590;border-top-color:#4a795b}
+.rm-root .rm-block[data-band="2"]::before{background:#b2a0d0;border-top-color:#8e76b3}
+.rm-root .rm-block.rm-playing::before{background:var(--gold);border-top-color:var(--goldlo)}
+.rm-root .rm-block:focus-visible{outline:2px solid var(--act);outline-offset:-2px;z-index:2}
+.rm-playhead{position:absolute;left:0;top:0;bottom:0;background:var(--act);width:2px;transform:translateX(-1px);pointer-events:none;z-index:3}
+.rm-ticks{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;font-variant-numeric:tabular-nums}
+.rm-legend{font-size:12.5px!important;margin-top:2px!important}
+.rm-action-row{margin-top:8px}
+.rm-action-row>button{flex:1 1 auto}
+.rm-empty{border:1px dashed var(--trim);padding:10px;margin-top:10px;display:grid;gap:8px}
+.rm-empty button{justify-self:start}
+.rm-list{display:grid;gap:8px;max-height: min(46dvh,470px);overflow-y:auto;margin-top:10px;padding:2px 3px 2px 1px;scrollbar-width:thin}
+.rm-segment{border:1px solid var(--rule);background:var(--well);padding:8px;display:grid;gap:7px}
+.rm-segment.rm-active{border-color:var(--act);box-shadow:inset 3px 0 var(--act);padding-left:10px}
+.rm-seg-head{align-items:flex-start}
+.rm-seg-head-label{flex:1 1 140px;line-height:1.3}
+.rm-seg-head b{font:14px/1.3 Cubic,"PingFang TC","Microsoft JhengHei",sans-serif;font-variant-numeric:tabular-nums}
+.rm-seg-head .small{display:block;margin:3px 0 0;font-size:12px}
+.rm-seg-head>button{font-size:12px;min-height:32px;padding-inline:6px;flex:0 0 auto}
+.rm-seg-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.rm-seg-grid label,.rm-saves label{margin:0;font-size:12.5px;line-height:1.45;color:var(--mute)}
+.rm-seg-grid input,.rm-seg-grid select,.rm-saves input[type="text"],.rm-saves select{display:block;width:100%;height:38px;padding:3px 7px;color:var(--ink);font-size:14px;background:var(--field);border:1px solid var(--edge);border-radius:0;font-variant-numeric:tabular-nums}
+.rm-seg-grid input:disabled,.rm-seg-grid select:disabled{opacity:.6}
+.rm-anchor{grid-column:1/-1}
+.rm-pager{justify-content:space-between;margin-top:8px;font-size:13px}
+.rm-pager button{min-height:32px}
+.rm-manual-help{font-size:12.5px!important;margin-top:8px!important}
+.rm-saves{display:grid;gap:8px}
+.rm-saves h2{margin-bottom:0}
+.rm-saves .rm-action-row{margin-top:0}
+.rm-saves input[type="text"],.rm-saves select{height:42px;font-size:15px;border:2px solid var(--edge);margin-top:3px}
+.rm-saves .small{margin-top:2px;line-height:1.45;font-size:12.5px}
+@media(max-width:900px){#p-map{padding:12px 14px 24px}.rm-list{max-height:460px}}
+@media(max-width:520px){.tabs:has([data-tab="map"]) button{font-size:13px;padding-inline:2px}.rm-box{padding:10px}.rm-list{max-height:440px}.rm-mode-buttons button{font-size:13px}}
+@media(min-width:901px) and (max-width:1250px){#p-map{padding-inline:9px}.rm-box{padding:9px}.rm-list{max-height:380px}}

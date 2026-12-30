@@ -30,11 +30,49 @@ const Scene = (() => {
   /* ---------- real note and rest shapes ---------- */
   const INK={3:['#fff3c4','#f2b632'],2:['#ffffff','#8fd3dc'],1:['#ffffff','#d9dfee'],0:['#e6e4f2','#a9a7c6']}, glyphs={};let fontOK=false;
   try{const f=new FontFace('Notes',`url(${base}assets/notes.woff2)`);f.load().then(()=>{document.fonts.add(f);fontOK=true;for(const k in glyphs)delete glyphs[k]})}catch{}
-  const note=(lv,div,sub)=>{const key=[lv,div,sub,fontOK].join();if(glyphs[key])return glyphs[key];const n=lv?sub:1,gap=19,W=30+gap*n+8,H=78,[m,a]=mk(W,H);a.fillStyle='#fff';const F=(t,x,y,s=46)=>{a.font=s+'px Notes';a.fillText(String.fromCharCode(t),x,y)};
-    if(fontOK){if(!lv)F(div==1?0xE4E5:0xE4E6,14,46);else if(n==1)F(div==1?0xE1D5:0xE1D7,10,62);else{const x0=10,sw=2,hw=13,top=16;for(let i=0;i<n;i++){F(0xE0A4,x0+i*gap,62);a.fillRect(x0+i*gap+hw-1,top,sw,45)}const beams=(n==4?2:1)+(div>1?1:0);for(let b=0;b<beams;b++)a.fillRect(x0+hw-1,top+b*8,(n-1)*gap+sw,5);if(n==3)F(0xE883,x0+gap+hw-6,13,30)}}
+  /* Each denominator slot is shown in the meter's actual note value, not the
+     BPM reference unit. Group-only pulses combine 2/3 cells into ordinary or
+     dotted notes; longer irregular groups use tied notes. */
+  const noteParts=(denom,span)=>{const parts=[];let left=span;while(left>0&&parts.length<16){let best={n:1,d:denom,dot:false};for(const d of [1,2,4,8,16,32,64,128])for(const dot of [false,true]){const n=denom/d*(dot?1.5:1);if(Number.isInteger(n)&&n<=left&&n>best.n)best={n,d,dot}}parts.push(best);left-=best.n}return parts};
+  const note=(lv,denom,sub,span=1)=>{
+    denom=[1,2,4,8,16,32].includes(+denom)?+denom:4;sub=Math.max(1,Math.min(4,sub||1));span=Math.max(1,Math.min(16,span||1));
+    const key=[lv,denom,sub,span,fontOK].join();if(glyphs[key])return glyphs[key];
+    const n=lv&&span==1?sub:1,parts=noteParts(denom,span),gap=n>1?19:parts.some(p=>p.dot)?42:31,
+      W=38+gap*(n>1?n:parts.length),H=78,[m,a]=mk(W,H);
+    a.fillStyle='#fff';a.strokeStyle='#fff';
+    const F=(t,x,y,s=46)=>{a.font=s+'px Notes';a.fillText(String.fromCharCode(t),x,y)};
+    /* A small geometric fallback covers glyphs not included in the existing
+       Bravura subset. The normal quarter/eighth/sixteenth shapes still use it. */
+    const head=(x,y,hollow=false,wide=false)=>{a.beginPath();a.ellipse(x+9,y,wide?10:8,5.8,-.16,0,TAU);
+      if(hollow)a.ellipse(x+9,y,wide?6:4.8,2.7,-.16,0,TAU);a.fill('evenodd')};
+    const flag=(x,y)=>{a.beginPath();a.moveTo(x,y);a.quadraticCurveTo(x+13,y+9,x+7,y+21);a.quadraticCurveTo(x+10,y+10,x,y+7);a.closePath();a.fill()};
+    const drawNote=(d,x,dot=false)=>{
+      const glyph={4:0xE1D5,8:0xE1D7,16:0xE1D9}[d];
+      if(fontOK&&glyph)F(glyph,x,62);
+      else{head(x,56,d<=2,d==1);if(d>1){a.fillRect(x+15,15,2,42);for(let b=0;b<Math.max(0,Math.log2(d/4));b++)flag(x+16,15+b*7)}}
+      if(dot){a.beginPath();a.arc(x+29,54,2.8,0,TAU);a.fill()}
+    };
+    const drawRest=(d,x,dot=false)=>{
+      const glyph={4:0xE4E5,8:0xE4E6,16:0xE4E7}[d];
+      if(fontOK&&glyph)F(glyph,x+4,46);
+      else if(d<=2){a.fillRect(x+1,39,25,2);a.fillRect(x+6,d==1?41:33,15,6)}
+      else if(d==4){a.lineWidth=5;a.beginPath();a.moveTo(x+16,13);a.lineTo(x+11,27);a.lineTo(x+19,37);a.lineTo(x+9,48);a.lineTo(x+15,61);a.stroke()}
+      else{const flags=Math.max(1,Math.log2(d/4)),top=20;for(let b=0;b<flags;b++){const y=top+b*7;a.beginPath();a.ellipse(x+9,y,4.5,3.5,0,0,TAU);a.fill();a.beginPath();a.moveTo(x+11,y);a.quadraticCurveTo(x+19,y-3,x+21,y-8);a.lineWidth=2;a.stroke()}a.beginPath();a.moveTo(x+21,top-8);a.lineTo(x+12,66);a.lineWidth=2.5;a.stroke()}
+      if(dot){a.beginPath();a.arc(x+29,40,2.8,0,TAU);a.fill()}
+    };
+    if(n>1){const actual=denom*(n==3?2:n),x0=10,sw=2,hw=13,top=16,beams=Math.max(0,Math.log2(actual/4));
+      if(beams){for(let i=0;i<n;i++){if(fontOK)F(0xE0A4,x0+i*gap,62);else head(x0+i*gap,56);a.fillRect(x0+i*gap+hw-1,top,sw,45)}
+        for(let b=0;b<beams;b++)a.fillRect(x0+hw-1,top+b*7,(n-1)*gap+sw,4)}
+      else for(let i=0;i<n;i++)drawNote(actual,x0+i*gap);
+      if(n==3){if(!beams){a.fillRect(x0,8,12,2);a.fillRect(x0+2*gap-5,8,15,2);a.fillRect(x0,8,2,7);a.fillRect(x0+2*gap+8,8,2,7)}
+        if(fontOK)F(0xE883,x0+gap+hw-6,13,30);else{a.font='bold 14px sans-serif';a.fillText('3',x0+gap+4,13)}}
+    }else{
+      for(let i=0;i<parts.length;i++){const x=10+i*gap,p=parts[i];lv?drawNote(p.d,x,p.dot):drawRest(p.d,x,p.dot);
+        if(lv&&i<parts.length-1){a.lineWidth=2.1;a.beginPath();a.moveTo(x+11,64);a.quadraticCurveTo(x+gap/2+11,75,x+gap+11,64);a.stroke()}}
+    }
     const src=a.getImageData(0,0,W,H).data,[c,g]=mk(W,H),d=g.createImageData(W,H),[hi,lo]=INK[lv].map(hex),on=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&src[(y*W+x)*4+3]>110;
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(on(x,y))d.data.set([...(!on(x-1,y)||!on(x,y-1)?hi:mix(hi,lo,cl(y/H*1.5))).map(Math.round),255],i);else{let e=0;for(let q=-2;q<=2;q++)for(let p=-2;p<=2;p++)if(p*p+q*q<6&&on(x+p,y+q))e=1;if(e)d.data.set([38,24,48,255],i)}}
-    g.putImageData(d,0,0);return glyphs[key]=c};
+    g.putImageData(d,0,0);const ks=Object.keys(glyphs);if(ks.length>200)delete glyphs[ks[0]];return glyphs[key]=c};
 
   /* ---------- clouds: lit from above, four tones ---------- */
   const puffs={};const cloud=(seed)=>{if(puffs[seed])return puffs[seed];const W=210,H=86,[c,g]=mk(W,H),d=g.createImageData(W,H),b=[];const n=7+Math.floor(rnd(seed)*4);for(let i=0;i<n;i++){const u=i/(n-1);b.push([30+u*150,62-Math.sin(u*Math.PI)*22*rnd(seed+i+3)-4,13+Math.sin(u*Math.PI)*17*(.6+rnd(seed+i*7)*.5)])}
@@ -60,8 +98,8 @@ const Scene = (() => {
     const ridge=(col,off,y0,amp,f,trees)=>{g.fillStyle=col;const o=Math.floor(off);for(let x=0;x<W;x+=2){const u=(x+o-(o%2))*f;let h=y0-amp*(.5*Math.sin(u)+.3*Math.sin(u*2.3+1)+.2*Math.sin(u*4.7+2));if(trees){const p=(x+o-(o%2))/trees,k=Math.floor(p),q=Math.abs(p-k-.5)*2;h-=(1-q)*(10+rnd(k)*22)}g.fillRect(x,Math.round(h/2)*2,2,H)}};
     const castle=(col,off)=>{const x=Math.round(W*.62-off);g.fillStyle=col;[[0,60,150,120],[-14,20,34,160],[62,-18,40,200],[136,34,32,146]].forEach(([a,b,w,h])=>{g.fillRect(x+a,150+b,w,h);for(let i=0;i<w-4;i+=10)g.fillRect(x+a+i,143+b,6,8)});[[-14,20,34],[62,-18,40],[136,34,32]].forEach(([a,b,w])=>{for(let i=0;i<w/2+3;i++)g.fillRect(x+a-3+i,143+b-i*1.7,w+6-i*2,2)});g.fillRect(x+81,68,2,20);g.fillRect(x+83,68,14,7)};
 
-    /* s: on,bpm,div,sub,lv,cell,n,frac,len,who,skin,focus,pet,place,hour,rise,set,weather,items,calm */
-    return (s,ms)=>{const dt=Math.min(.1,(ms-last)/1000||0);last=ms;if(!s.calm)T+=dt;const L=s.lv.length,bps=s.bpm/60,run=s.bpm>=125,pl=PLACE[s.place],G=H+pl.gy,beatPx=s.bpm<80?152:s.bpm<125?118:s.bpm<160?146:180,sp=Math.max(beatPx/s.div,s.items=='note'?26+19*s.sub:48);
+    /* s: on,bpm,div,denom,groups,sub,lv,cell,n,frac,len,who,skin,focus,pet,place,hour,rise,set,weather,items,calm */
+    return (s,ms)=>{const dt=Math.min(.1,(ms-last)/1000||0);last=ms;if(!s.calm)T+=dt;const L=s.lv.length,bps=s.bpm/60,run=s.bpm>=125,pl=PLACE[s.place],G=H+pl.gy,beatPx=s.bpm<80?152:s.bpm<125?118:s.bpm<160?146:180,sp=Math.max(Math.min(300,beatPx/s.div),s.items=='note'?26+19*Math.max(1,s.sub):48);
       const posn=s.on?s.n+s.frac:null;if(posn!=null&&lastPos!=null&&!s.calm){const q=posn-lastPos;if(q>0&&q<3)D+=q*sp}lastPos=posn;
       const beats=s.on?posn/s.div:0,hx=Math.round(W<700?Math.max(196,W*.4):Math.min(W*.36,430));
       // light
@@ -89,8 +127,8 @@ const Scene = (() => {
       if(s.place=='forest'&&day>.3&&!wet&&W0!='snow')for(let i=0;i<9;i++){const u=(T*.07+rnd(i))%1,x=((rnd(i+4)*W-D*.9-u*60+Math.sin(T*1.4+i)*16)%(W+30)+W+30)%(W+30)-15,y=60+u*(G-70);R(['#b8cf4a','#e0b13c','#7fae3a'][i%3],x,y,Math.sin(T*4+i)>0?4:2,3)}
       if(s.place=='town'&&s.weather!='storm'&&!wet)for(let i=0;i<10;i++){const u=(T*.16+i/10)%1,P=1920,bx=((378-D)%P+P)%P-(W<P?0:0);[bx,bx-P].forEach(b=>{g.globalAlpha=.32*(1-u);const z=8+u*22;R(css(mix([210,210,220],sky[2],.4)),b-z/2+Math.sin(T+i)*4+u*24,oy+76-u*84,Math.round(z),Math.round(z*.7))});g.globalAlpha=1}
       // beat objects
-      const step=s.on?s.frac:0,coinY=v=>G-(v==3?176:v==2?116:84),RR=[0,13,16,21];
-      for(let j=s.on?1:0;j<Math.ceil((W-hx)/sp)+2;j++){const i=((s.cell+j)%L+L)%L,v=s.lv[i],x=hx+(j-step)*sp+(s.on?0:120),bob=s.calm?0:Math.sin(T*2.6+j*.9)*2.5;if(s.items=='note'){if(j-step<.1&&s.on)continue;const c=note(v,s.div,s.sub),w=v==3?-150:v==2?-112:-96;g.drawImage(c,Math.round(x-24),Math.round(G+w-34+bob))}
+      const step=s.on?s.frac:0,coinY=v=>G-(v==3?176:v==2?116:84),RR=[0,13,16,21],groupStarts=new Map();if(s.sub===0){let i=0;for(const len of s.groups||Array(L).fill(1)){groupStarts.set(i,len);i+=len}}
+      for(let j=s.on?1:0;j<Math.ceil((W-hx)/sp)+2;j++){const i=((s.cell+j)%L+L)%L,v=s.lv[i],x=hx+(j-step)*sp+(s.on?0:120),bob=s.calm?0:Math.sin(T*2.6+j*.9)*2.5;if(s.items=='note'){if(j-step<.1&&s.on||s.sub===0&&!groupStarts.has(i))continue;const c=note(v,s.denom??(s.div==1?4:8),s.sub,s.sub===0?groupStarts.get(i):1),w=v==3?-150:v==2?-112:-96;g.drawImage(c,Math.round(x-24),Math.round(G+w-34+bob))}
         else if(v){if(j-step<.1&&s.on)continue;const r=RR[v],y=coinY(v)+bob,f=s.calm?0:Math.floor(T*9+j*1.5)%8,c=coin(r,f);if(v==3)glow(g,x,y,52,[255,214,110],.34);g.drawImage(c,Math.round(x-c.width/2),Math.round(y-c.height/2));if(!s.calm&&(T*1.3+j*.37)%1<.22){const k=((T*1.3+j*.37)%1)/.22,z=Math.round(1+Math.sin(k*Math.PI)*4),a=x-r*.45,b=y-r*.5;R('#fff',a-z,b,z*2+1,1);R('#fff',a,b-z,1,z*2+1)}}}
       if(s.on&&s.n!=seen){seen=s.n;const v=s.lv[s.cell];if(v)pops.push({t:0,y:s.items=='note'?G-(v==3?150:112):coinY(v),v,note:s.items=='note'});if(run&&!s.calm)for(let i=0;i<4;i++)dust.push({x:hx-24-rnd(seen+i)*20,t:-i*.03,k:rnd(i+seen)});if(v==3&&s.n&&s.place=='river'&&Math.floor(s.n/L)%4==0&&!s.calm)fish={t:0,x:W*.72}}
       // figures
