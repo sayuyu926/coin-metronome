@@ -189,7 +189,7 @@
       try{s.ctx.resume()?.catch?.(()=>{});}catch{}
       status(s,'buffering','已啟動即時跟拍，正在分析前 '+minSeconds+' 秒。',{progress:0});
       return {source,sampleRate:s.sr,windowSeconds,minSeconds,updateSeconds};
-    }catch(e){if(valid(s))halt(s,'error',e);throw e;}
+    }catch(e){try{e.userMessage=detail(e,source);}catch{}if(valid(s))halt(s,'error',e);throw e;}
   }
   function reset(){
     const s=current;if(!valid(s)||!s.ready)return false;

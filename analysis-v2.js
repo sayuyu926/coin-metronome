@@ -27,7 +27,7 @@
     return {x:y,sr:rate};
   }
   function makeScanner(samples,sampleRate){
-    const d=downsample(samples,sampleRate),x=d.x,sr=d.sr,hop=Math.max(1,Math.round(sr*.010)),fps=sr/hop,F=Math.max(0,Math.ceil(x.length/hop)),flux=new Float32Array(F),accent=new Float32Array(F),rms=new Float32Array(F);
+    const d=downsample(samples,sampleRate),x=d.x,sr=d.sr,hop=Math.max(1,Math.round(sr*.010)),fps=sr/hop,F=Math.max(0,Math.ceil(x.length/hop)),flux=new Float32Array(F),accent=new Float32Array(F),low=new Float32Array(F),rms=new Float32Array(F);
     const re=new Float32Array(N),im=new Float32Array(N),last=new Float32Array(N/2);
     let f=0,peak=0,total=0;
     return {
@@ -44,7 +44,7 @@
             last[k]=v;
           }
           flux[f]=diff;
-          accent[f]=diff+2*lo;
+          accent[f]=diff+2*lo;low[f]=lo;
           rms[f]=Math.sqrt(sum/N);
           peak=Math.max(peak,mx);total+=sum/N;
         }
@@ -63,7 +63,8 @@
           const v=novelty[i];if(v<Math.max(.015,avg*.13))continue;
           let isPeak=true;for(let j=Math.max(0,i-r);j<=Math.min(F-1,i+r);j++)if(novelty[j]>v||(novelty[j]===v&&j<i)){isPeak=false;break}
           if(!isPeak)continue;
-          const p={t:i/fps,amp:Math.max(.001,aNovel[i]),strength:v,rms:rms[i]};
+          let lo=0,loud=0;for(let j=Math.max(0,i-2);j<=Math.min(F-1,i+3);j++){lo=Math.max(lo,low[j]);loud=Math.max(loud,rms[j])}
+          const p={t:i/fps,amp:Math.max(.001,aNovel[i]),strength:v,rms:rms[i],low:lo,loud};
           // Avoid duplicate spectral transients within one acoustic attack.
           const lastp=peaks[peaks.length-1];if(lastp&&p.t-lastp.t<.065){if(p.strength>lastp.strength)peaks[peaks.length-1]=p}else peaks.push(p);
         }
@@ -88,45 +89,101 @@
       out.push({t:k?.t??t,amp:k?.w??0,ideal:t});
     }return out
   }
-  function meterOf(grid,p,period,tempoConfidence){
-    const a=grid.map(g=>g.amp),n=a.length,m=mean(a),vv=mean(a.map(v=>(v-m)**2));
-    if(n<4||m<.01||vv<.0005)return {meter:'4/4',unit:'q',meterConfidence:0,phase:0};
-    let best={score:-1,k:4,phase:0,r2:0,contrast:0};
-    for(const k of [2,3,4,5,6,7]){
-      if(n<k*2.4)continue; // Require repeat evidence, not one loud hit.
-      const phases=Array.from({length:k},(_,i)=>a.filter((_,j)=>j%k===i));
-      const profile=phases.map(mean);
-      const profileR2=phases.reduce((sum,v,i)=>sum+v.length*(profile[i]-m)**2,0)/(n*(vv+.0001));
-      for(let ph=0;ph<k;ph++){
-        const a1=[],a2=[];
-        for(let i=0;i<n;i++)((i%k===ph)?a1:a2).push(a[i]);
-        const A=mean(a1),B=mean(a2),contrast=(A-B)/(m+.04);
-        if(contrast<=0||a1.length<3)continue;
-        const ratio=a1.length/n,between=ratio*(1-ratio)*(A-B)**2,r2=between/(vv+.0001);
-        const consistency=1-clamp(Math.sqrt(mean(a1.map(v=>(v-A)**2)))/(A+.15),0,1);
-        // Downbeat contrast plus repeatability; mild penalty for long, easy-to-overfit meters.
-        const score=.54*r2+.46*profileR2+.08*consistency+.035*Math.min(contrast,3)-.014*(k-2)-.25*k/n;
-        if(score>best.score)best={score,k,phase:ph,r2:Math.max(r2,profileR2*.9),contrast,consistency};
-      }
+  /* ---- meter: which repeating accent cycle explains the beats best? ----
+     Every beat carries three independent measurements (attack, bass, loudness).
+     A cycle of k beats is a model with k averages; longer cycles always fit a
+     little better, so each pays a penalty for its extra averages (BIC). */
+  const FEATURES=3,FLOOR=.02;
+  // small musical prior, in the same units as the fit: odd or bare two-beat cycles need a bit more evidence
+  const PRIOR={2:2.5,5:3,6:3,7:4,8:4,9:4,12:4},COMPOUND={4:3};
+  function beatTable(times,peaks,period){
+    const n=times.length,tol=Math.min(.09,period*.2),raw=[new Float64Array(n),new Float64Array(n),new Float64Array(n)];
+    const list=peaks.map(p=>p.w==null?{...p,w:p.amp}:p);
+    for(let i=0;i<n;i++){const p=nearPeak(list,times[i],tol);if(p){raw[0][i]=p.strength;raw[1][i]=p.low;raw[2][i]=p.loud}}
+    const x=raw.map(a=>{const m=mean([...a])||1;return a.map(v=>Math.min(4,v/m))});
+    return {n,x,sums:new Map()};
+  }
+  // prefix sums per residue make any stretch of beats cost O(k)
+  function cycleCost(tab,k,a,b){
+    let s=tab.sums.get(k);
+    if(!s){s=tab.x.map(v=>{const p=new Float64Array(tab.n+k);for(let i=0;i<tab.n;i++)p[i+k]=p[i]+v[i];return p});
+      if(!tab.sq){tab.sq=tab.x.map(v=>{const p=new Float64Array(tab.n+1);for(let i=0;i<tab.n;i++)p[i+1]=p[i]+v[i]*v[i];return p})}
+      tab.sums.set(k,s)}
+    const n=b-a,profile=[];let logs=0;const rss=[];
+    for(let f=0;f<FEATURES;f++){
+      let left=tab.sq[f][b]-tab.sq[f][a];const pr=new Array(k).fill(0);
+      for(let j=0;j<k;j++){const first=a+j;if(first>=b)continue;const c=Math.floor((b-1-first)/k)+1,sum=s[f][first+(c-1)*k+k]-s[f][first];pr[j]=sum/c;left-=sum*sum/c}
+      const v=Math.max(0,left)/n;rss.push(v);logs+=Math.log(v+FLOOR);profile.push(pr);
     }
-    let k=best.k,ph=best.phase;
-    let confidence=clamp((best.r2-.14)*1.23,0,1)*clamp(best.contrast/1.0,0,1)*(.7+.3*(best.consistency||0));
-    if(confidence<.14){k=4;ph=0;confidence=0}
-    // Ternary subdivision evidence: compare actual attacks around 1/3 and 2/3
-    // of the pulse to attacks around its binary half. Compound notation only
-    // when sustained subdivision evidence exists instead of assuming 2/4 == 6/8.
-    let tri=0,bin=0,c=0,triplets=0;
-    for(let i=0;i<grid.length-1;i++){const t=grid[i].ideal,dt=grid[i+1].ideal-t;if(dt<.24)continue;
-      const tol=Math.min(.055,dt*.10);
-      const a3=nearPeak(p,t+dt/3,tol)?.w||0,b3=nearPeak(p,t+2*dt/3,tol)?.w||0;
-      tri+=(a3+b3)*.5;if(a3>Math.max(.06,m*.045)&&b3>Math.max(.06,m*.045))triplets++;
-      bin+=nearPeak(p,t+dt/2,tol)?.w||0;c++
+    return {k,rss,profile,cost:n*logs/FEATURES+k*Math.log(n)*.85};
+  }
+  const cyclesFor=(bpm,fine)=>fine&&bpm>=130?[2,3,4,5,6,7,8,9,12]:[2,3,4,5,6,7];
+  function bestCycle(tab,a,b,cycles,prior=PRIOR){
+    const n=b-a,flat=cycleCost(tab,1,a,b),all=cycles.filter(k=>n>=k*2.4).map(k=>{const c=cycleCost(tab,k,a,b);c.cost+=prior[k]||0;return c}).sort((x,y)=>x.cost-y.cost);
+    const top=all[0];
+    if(!top||flat.cost-top.cost<4)return {k:0,cost:flat.cost,confidence:0,phase:0};
+    // a multiple of the winner (3 -> 6) is the same accent pattern, not a rival; 2 -> 4 is a real question
+    const rival=Math.min(flat.cost,...all.slice(1).filter(x=>x.k%top.k||top.k===2&&x.k===4).map(x=>x.cost)),margin=rival-top.cost;
+    // share of the accent variation this cycle accounts for, best feature first
+    const shares=top.rss.map((v,f)=>1-(v+FLOOR)/(flat.rss[f]+FLOOR)).sort((x,y)=>y-x),explained=(shares[0]+shares[1])/2;
+    const confidence=clamp(explained,0,1)*(1-Math.exp(-margin/8))*clamp((n/top.k-1)/3,0,1);
+    const [A,L,E]=top.profile,weight=A.map((_,j)=>A[j]+1.4*L[j]+E[j]);
+    let phase=0;for(let j=1;j<top.k;j++)if(weight[j]>weight[phase]+1e-9)phase=j;
+    const backbeat=top.k===2&&A[1-phase]>=A[phase]*.9;
+    return {k:top.k,cost:top.cost,confidence,phase,weight,backbeat};
+  }
+  function tripletShare(times,peaks){
+    let tri=0,bin=0,c=0,both=0;const list=peaks.map(p=>p.w==null?{...p,w:p.amp}:p);
+    const m=mean(times.map((t,i)=>nearPeak(list,t,.07)?.w||0));
+    for(let i=0;i<times.length-1;i++){const t=times[i],dt=times[i+1]-t;if(dt<.24||dt>3)continue;const tol=Math.min(.055,dt*.10);
+      const a=nearPeak(list,t+dt/3,tol)?.w||0,b=nearPeak(list,t+2*dt/3,tol)?.w||0;
+      tri+=(a+b)/2;bin+=nearPeak(list,t+dt/2,tol)?.w||0;if(a>m*.045&&b>m*.045)both++;c++}
+    return c>=5&&both/c>=.4&&tri/c>m*.05&&tri>1.6*bin?clamp((tri-bin)/(tri+bin+1e-6)*both/c,0,1):0;
+  }
+  /* Turn a cycle into notation. group>1 means the detected pulses were subdivisions. */
+  function notate(cy,bpm,triplet){
+    const out=(meter,unit,confidence,group=1)=>({meter,unit,meterConfidence:round(clamp(confidence,0,.98)),phase:cy.phase||0,group});
+    const k=cy.k,c=cy.confidence;
+    if(!k)return triplet>.5?out('6/8','dq',.2):out('4/4','q',0);
+    if(triplet&&[2,3,4].includes(k))return out(k*3+'/8','dq',Math.min(c,.4+.6*triplet));
+    if([6,9,12].includes(k)&&bpm/3>=38){
+      // strongest beats every third pulse: the felt beat is the dotted quarter
+      const w=cy.weight,at=j=>w[mod(cy.phase+j,k)],mid=[],rest=[];for(let j=1;j<k;j++)(j%3?rest:mid).push(at(j));
+      if(Math.min(...mid)>mean(rest)*1.12)return out(k+'/8','dq',c,3);
+      if(k===6&&bpm>=130&&Math.min(at(2),at(4))>Math.max(at(1),at(3),at(5)))return out('3/4','q',c,2);
     }
-    const compound=tempoConfidence>=.74&&c>=5&&triplets/c>=.40&&tri/c>Math.max(.065,m*.09)&&tri>1.6*bin;
-    let meter=k+'/4',unit='q';
-    if(compound&&[2,3,4].includes(k)){meter=(k*3)+'/8';unit='dq';confidence=Math.max(confidence,clamp(.22+1.2*(tri-bin)/(c*m+.01),0,.60))}
-    // If no convincing meter, give a transparent editable 4/4 fallback.
-    return {meter,unit,meterConfidence:round(confidence),phase:ph};
+    if(k===8)return out('4/4','q',c*.8,2);
+    if(k===12||k===9)return out('3/4','q',c*.4);
+    // A plain strong/weak alternation cannot tell 2/4 from 4/4. Bass on one beat
+    // and a louder hit on the other is a drum-kit backbeat, written as 4/4.
+    if(k===2)return cy.backbeat?out('4/4','q',Math.min(c,.35)):out('2/4','q',Math.min(c,.5));
+    return out(k+'/4','q',c);
+  }
+  /* Meter of one stretch of beats. If the pulses turn out to be subdivisions, fit the
+     felt beats again: 12/8 against 6/8 is a question about four beats, not twelve. */
+  function readMeter(times,peaks,cy,bpm){
+    const first=notate(cy,bpm,tripletShare(times,peaks));
+    if(first.group<2&&first.unit==='dq'){const c=bestCycle(beatTable(times,peaks,60/bpm),0,times.length,[2,3,4],COMPOUND);return c.k?notate(c,bpm,tripletShare(times,peaks)):first}
+    if(first.group<2)return first;
+    const start=mod(cy.phase,first.group),felt=times.filter((_,i)=>mod(i-start,first.group)===0);
+    if(felt.length<6)return first;
+    const tab=beatTable(felt,peaks,60/bpm*first.group),again=bestCycle(tab,0,felt.length,first.unit==='dq'?[2,3,4]:[2,3,4,5,6,7],first.unit==='dq'?COMPOUND:PRIOR);
+    if(!again.k)return first;
+    const m=notate(again,bpm/first.group,first.unit==='dq'?1:0);
+    return {...m,group:first.group,phase:start+again.phase*first.group,meterConfidence:round(Math.min(m.meterConfidence,.98))};
+  }
+  /* 6/8 counted in quarters looks like 3/4 at 1.5 times the speed: same bar, same first
+     beat. The second felt beat of 6/8 then falls between beats 2 and 3, and is louder. */
+  function isHemiola(times,peaks,m){
+    if(m.meter!=='3/4'||m.group>1||times.length<9)return false;
+    const list=peaks.map(p=>p.w==null?{...p,w:p.amp}:p),at=t=>{const p=nearPeak(list,t,.05);return p?p.strength+p.loud*loudScale:0};
+    const loudScale=mean(peaks.map(p=>p.strength))/(mean(peaks.map(p=>p.loud))||1);let mid=0,rest=0,c=0,hits=0;
+    for(let i=m.phase;i+3<times.length;i+=3){const x=at((times[i+1]+times[i+2])/2);mid+=x;rest+=(at(times[i+1])+at(times[i+2]))/2;if(x)hits++;c++}
+    return c>=2&&hits/c>=.75&&mid>rest*1.12;
+  }
+  function meterOf(grid,peaks,period){
+    const times=grid.map(g=>g.t),bpm=60/period;if(times.length<4)return {meter:'4/4',unit:'q',meterConfidence:0,phase:0,group:1};
+    return readMeter(times,peaks,bestCycle(beatTable(times,peaks,period),0,times.length,cyclesFor(bpm,true)),bpm);
   }
   function estimateWindow(features,start=0,end=features.duration){
     const duration=end-start,raw=peaksIn(features,start,end);
@@ -176,10 +233,15 @@
     for(let i=0;i<g.length;i++)if(g[i].amp>.15){sx+=i;sy+=g[i].t;sxx+=i*i;sxy+=i*g[i].t;c++}
     const den=c*sxx-sx*sx;let period=best.t;
     if(c>=4&&den>0){const q=(c*sxy-sx*sy)/den;if(Math.abs(q/period-1)<.045)period=q}
-    const confidence=round(clamp((.52*best.coverage+.48*best.concentration)*Math.min(1,(g.length-1)/7),0,1)),mt=meterOf(g,p,period,confidence);
+    const confidence=round(clamp((.52*best.coverage+.48*best.concentration)*Math.min(1,(g.length-1)/7),0,1)),read=meterOf(g,p,period);
+    let mt=read,beatsAt=g;
+    if(isHemiola(g.map(b=>b.t),p,read)){const q=period*1.5,grid=buildGrid(p,start,end,q,g[read.phase].t),m=meterOf(grid,p,q);if(m.unit==='dq'){mt=m;beatsAt=grid;period=q}}
     if(confidence<.18)return empty(duration);
-    const anchor=g[Math.min(mt.phase,g.length-1)]?.t??g[0]?.t??start;
-    return {bpm:bpmRound(clamp(60/period,20,300)),meter:mt.meter,unit:mt.unit,confidence,meterConfidence:mt.meterConfidence,anchor:round(anchor),beats:g.map(b=>round(b.t)),duration};
+    const anchor=beatsAt[Math.min(mt.phase,beatsAt.length-1)]?.t??beatsAt[0]?.t??start;
+    // attacks per second, ignoring the small peaks that hiss and room noise add
+    const loudest=raw.map(q=>q.strength).sort((x,y)=>x-y)[Math.floor(raw.length*.9)]||0;
+    const kept=mt.group>1?beatsAt.filter((_,i)=>mod(i-mt.phase,mt.group)===0):beatsAt;
+    return {bpm:bpmRound(clamp(60/period/mt.group,20,300)),meter:mt.meter,unit:mt.unit,confidence,meterConfidence:mt.meterConfidence,anchor:round(anchor),beats:kept.map(b=>round(b.t)),duration,density:raw.filter(q=>q.strength>loudest*.3).length/duration};
   }
   function estimate(samples,sampleRate){
     if(!samples||!samples.length||!Number.isFinite(sampleRate)||sampleRate<1000)return empty();
@@ -191,72 +253,131 @@
     return {start:round(s.start),end:round(end),bpm:s.bpm==null?null:bpmRound(s.bpm),meter:s.meter||'4/4',unit:s.unit||'q',confidence:round(s.confidence||0),meterConfidence:round(s.meterConfidence||0),anchor:round(s.anchor||s.start||0)};
   }
   const speedDifferent=(a,b)=>!!a?.bpm&&!!b?.bpm&&Math.abs(a.bpm-b.bpm)>Math.max(3.5,a.bpm*.055);
-  const meterDifferent=(a,b)=>a?.meter!==b?.meter&&b?.meterConfidence>.32&&a?.meterConfidence>.15;
-  const materiallyDifferent=(a,b)=>speedDifferent(a,b)||meterDifferent(a,b);
-  function windowSections(windows,duration){
+  /* The same music can be counted at half, double, triplet... speed. Neighbouring
+     windows that differ only by such a ratio while the number of attacks stays the
+     same are one tempo; the level most windows agree on wins. */
+  const LEVELS=[1,2,.5,3,1/3],CROSS=[1.5,2/3];
+  function unifyLevels(good){
+    const flush=group=>{const vote=new Map();for(const g of group){const k=g.level.toFixed(3);vote.set(k,(vote.get(k)||0)+g.w.confidence*Math.exp(-.5*(Math.log2(g.w.bpm/106)/1.6)**2))}
+      const win=+[...vote].sort((a,b)=>b[1]-a[1])[0][0];
+      for(const g of group){const q=win/g.level;if(Math.abs(q-1)>.02){const v=g.w.bpm*q;if(v>=20&&v<=300)g.w.bpm=bpmRound(v)}}};
+    // 3:2 misreadings only count as such when the old tempo comes straight back:
+    // 80 to 120 BPM is also a perfectly ordinary tempo change
+    for(let i=1;i<good.length;i++)for(const len of [1,2]){
+      const a=good[i-1],back=good[i+len],run=good.slice(i,i+len);if(back?Math.abs(back.bpm/a.bpm-1)>.03:len>1||i+len!==good.length)continue;
+      const l=CROSS.find(l=>run.every(w=>Math.abs(w.bpm/a.bpm/l-1)<.03));if(l&&(back||run[0].density/a.density<1.1))for(const w of run)w.bpm=bpmRound(w.bpm/l);
+    }
+    let group=[];
+    for(const w of good){const prev=group.at(-1);
+      if(prev){const same=w.density/med(group.map(g=>g.w.density)),ratio=w.bpm/prev.w.bpm;
+        const step=LEVELS.find(l=>Math.abs(ratio/l-1)<(l===1?.056:.03)&&(l===1?same>.65&&same<1.5:same>.8&&same<1.25));
+        if(step){group.push({w,level:prev.level*step});continue}
+        flush(group)}
+      group=[{w,level:1}]}
+    if(group.length)flush(group);
+  }
+  /* Between two tempos, put the boundary where switching from one beat grid to the
+     other explains the attacks best. */
+  function gridMiss(peaks,bpm,a,b){
+    const period=60/bpm,own=peaks.filter(p=>p.t>=a&&p.t<b);if(!own.length)return null;
+    let phase=0,bestV=-1;for(const q of own.slice(0,120)){let v=0;for(const p of own){const d=mod(p.t-q.t+period/2,period)-period/2;v+=p.amp*Math.exp(-.5*(d/.03)**2)}if(v>bestV){bestV=v;phase=q.t}}
+    let div=1,least=Infinity;const miss=(t,d)=>{const s=period/d,x=mod(t-phase+s/2,s)-s/2;return Math.min(1,Math.abs(x)/Math.min(.07,s*.3))};
+    for(const d of [1,2,3,4]){const m=own.reduce((s,p)=>s+miss(p.t,d),0)/own.length+.09*(d-1);if(m<least){least=m;div=d}}
+    return t=>miss(t,div);
+  }
+  const clearPeaks=p=>{const top=p.map(q=>q.strength).sort((x,y)=>x-y)[Math.floor(p.length*.9)]||0;return p.filter(q=>q.strength>top*.3)};
+  function refineBoundary(features,left,right,guess,from,to){
+    const around=clearPeaks(peaksIn(features,Math.max(0,from-7),to+7)),lm=gridMiss(around,left.bpm,Math.max(left.start,from-6),from),rm=gridMiss(around,right.bpm,to,Math.min(right.end,to+6));
+    const near=around.filter(p=>p.t>=from&&p.t<to);if(!lm||!rm||near.length<3)return guess;
+    let cost=near.reduce((s,p)=>s+rm(p.t),0),best=cost,at=near[0].t;
+    for(let i=0;i<near.length;i++){cost+=lm(near[i].t)-rm(near[i].t);const t=near[i+1]?.t;if(t!=null&&cost<best-.12){best=cost;at=t}}
+    // the shared beat already belongs to the new tempo
+    const i=near.findIndex(p=>p.t===at);if(i>0&&rm(near[i-1].t)<.25&&Math.abs(near[i].t-near[i-1].t-60/right.bpm)<.05)at=near[i-1].t;
+    return at;
+  }
+  function tempoSections(windows,features,duration){
     const good=windows.filter(w=>w.bpm!=null);
-    // 2/4 versus 4/4 is particularly ambiguous when the middle of a 4/4
-    // measure also has a strong accent. Prefer editable conventional 4/4
-    // when the evidence for an alternating two-beat bar is weak.
-    for(const w of good)if(w.meter==='2/4'&&w.meterConfidence<.42){w.meter='4/4';w.unit='q';w.meterConfidence*=.70}
-    if(!good.length)return [normalizeSection({...empty(duration),start:0},duration)];
-    // Low-confidence meter estimates inherit closest well-supported local meter;
-    // they must not create arbitrary time-signature transitions.
-    const supported=good.filter(x=>x.meterConfidence>=.25);
-    for(const w of good)if(w.meterConfidence<.20&&supported.length){
-      let b=supported[0];for(const x of supported)if(Math.abs(x.center-w.center)<Math.abs(b.center-w.center))b=x;
-      if(Math.abs(b.center-w.center)<12){w.meter=b.meter;w.unit=b.unit}
-    }
-    // Suppress a single overlapping window that straddles a transition. Keep
-    // actual sustained meter changes; only suppress the isolated vote.
-    const votes=good.map(x=>({meter:x.meter,unit:x.unit,confidence:x.meterConfidence,center:x.center}));
-    for(let i=1;i<good.length-1;i++){
-      const a=votes[i-1],b=votes[i],c=votes[i+1];
-      if(a.meter===c.meter&&b.meter!==a.meter&&a.confidence>=.22&&c.confidence>=.22&&c.center-a.center<10){
-        good[i].meter=a.meter;good[i].unit=a.unit;good[i].meterConfidence=round(.8*Math.min(a.confidence,c.confidence));
-      }
-    }
-    const sections=[],first={...good[0],start:0,samples:[good[0]],anchor:good[0].anchor};
-    let current=first;
-    const representative=s=>{const hits=s.samples.filter(x=>x.confidence>=.30);if(hits.length){s.bpm=med(hits.map(x=>x.bpm));s.confidence=mean(hits.map(x=>x.confidence));s.meterConfidence=mean(hits.map(x=>x.meterConfidence))}return s};
+    if(!good.length)return [];
+    unifyLevels(good);
+    const sections=[];let current={...good[0],start:0,samples:[good[0]]};
+    const finish=(s,end)=>{const hits=s.samples.filter(x=>x.confidence>=.30),use=hits.length?hits:s.samples;s.end=end;s.bpm=med(use.map(x=>x.bpm));s.confidence=mean(use.map(x=>x.confidence));return s};
     for(let i=1;i<good.length;i++){
       const w=good[i],prev=good[i-1],following=good[i+1];
-      // Stable new local tempo/meter, not a single transient outlier. Allow final
-      // short sections and gradual shifts without hiding the user-visible changes.
-      const speedDiff=speedDifferent(current,w),meterDiff=meterDifferent(current,w),diff=speedDiff||meterDiff;
-      const stable=speedDiff?(!following||!speedDifferent(w,following)||Math.abs(w.bpm-current.bpm)>current.bpm*.14)
-        :(meterDiff&&(following?following.meter===w.meter&&following.meterConfidence>.27:w.meterConfidence>.63));
-      if(diff&&stable&&w.center-current.start>=4&&w.confidence>=.28){
-        let b=Math.max(current.start+.2,Math.min(duration-.05,(prev.center+w.center)/2));
-        // A measured beat nearest boundary is used as a starting guess.
-        const candidates=w.beats.concat(prev.beats).filter(t=>t>=current.start+.2&&t<duration-.05);
-        if(candidates.length)b=candidates.reduce((a,t)=>Math.abs(t-b)<Math.abs(a-b)?t:a,candidates[0]);
-        sections.push(normalizeSection(representative(current),b));
-        current={...w,start:b,samples:[w],anchor:w.anchor};
+      const stable=!following||!speedDifferent(w,following)||Math.abs(w.bpm-current.bpm)>current.bpm*.14;
+      if(speedDifferent(current,w)&&stable&&w.center-current.start>=4&&w.confidence>=.28){
+        const b=clamp((prev.center+w.center)/2,current.start+.2,duration-.05);
+        sections.push(finish(current,b));current={...w,start:b,samples:[w]};
       }else current.samples.push(w);
     }
-    sections.push(normalizeSection(representative(current),duration));
-    // Two overlapping windows can vote for a spurious long meter right on a
-    // tempo change. Merge short uncertain rows into the stronger adjacent
-    // section when they are already at that section's same tempo and pulse unit.
-    const sameSpeed=(a,b)=>a&&b&&a.unit===b.unit&&Math.abs(a.bpm-b.bpm)<=Math.max(3,a.bpm*.035);
-    const ambiguous=(a,b)=>new Set([a.meter,b.meter]).size===2&&(
-      [a.meter,b.meter].every(m=>m==='2/4'||m==='4/4')||
-      [a.meter,b.meter].every(m=>m==='6/8'||m==='12/8'));
-    for(let i=0;i<sections.length;i++){
-      const a=sections[i],prev=sections[i-1],next=sections[i+1];
-      if(a.end-a.start>=7.4)continue;
-      const reliableNeighbor=b=>sameSpeed(a,b)&&a.meter!==b.meter&&(
-        a.meterConfidence<.50&&b.meterConfidence>a.meterConfidence+.08||
-        ambiguous(a,b)&&b.meterConfidence>a.meterConfidence+.04&&b.confidence>a.confidence+.045
-      );
-      if(reliableNeighbor(prev)){prev.end=a.end;sections.splice(i,1);i--}
-      else if(reliableNeighbor(next)){next.start=a.start;sections.splice(i,1);i--}
+    sections.push(finish(current,duration));
+    // a sliver between two tempos is just the transition itself
+    for(let i=1;i<sections.length-1;i++){const s=sections[i];if(s.end-s.start<4.5&&s.samples.length<2){const m=(s.start+s.end)/2;sections[i-1].end=m;sections[i+1].start=m;sections.splice(i--,1)}}
+    for(let i=1;i<sections.length;i++){const a=sections[i-1],b=sections[i];
+      if(Math.abs(a.bpm/b.bpm-1)<.02)continue;
+      const g=b.start,at=refineBoundary(features,a,b,g,Math.max(a.start+3,g-6.5),Math.min(b.end-3,g+6.5));
+      if(at>a.start+2&&at<b.end-2)a.end=b.start=at;
     }
-    // Determine pulse alignment for each approximate transition if an estimated
-    // anchor is inside the neighboring analysis window.
-    for(const s of sections){const period=60/(s.bpm||100);let a=s.anchor+Math.round((s.start-s.anchor)/period)*period;s.anchor=round(clamp(a,s.start-period,s.end))}
     return sections;
+  }
+  /* Best starting phase for a section's pulse, from its first seconds of attacks. */
+  function firstBeat(features,s){
+    const period=60/s.bpm,local=peaksIn(features,s.start-.03,Math.min(s.end,s.start+Math.max(8,period*10)));
+    let at=s.start,best=-1;
+    for(const q of local.slice(0,80)){let v=0;for(const p of local){const d=mod(p.t-q.t+period/2,period)-period/2,age=Math.exp(-(p.t-s.start)/10);v+=age*(p.amp+2*p.low)*Math.exp(-.5*(d/Math.min(.045,period*.1))**2)}if(v>best){best=v;at=q.t}}
+    return at-Math.floor((at-s.start+.03)/period)*period;
+  }
+  function meterSections(s,times,peaks){
+    const period=60/s.bpm,tab=beatTable(times,peaks,period),cycles=cyclesFor(s.bpm,true),cuts=[];
+    // beats after the last sound say nothing about the meter
+    let n=times.length;while(n>8&&(!tab.x[0][n-1]||tab.x[2][n-1]<.3))n--;
+    const split=(a,b,depth)=>{
+      const whole=bestCycle(tab,a,b,cycles),least=10,price=3.5*Math.log(Math.max(2,b-a))+5;let best=null;
+      if(depth<6)for(let i=a+least;i<=b-least;i++){
+        // cheap prefix sums: every beat can be tried as the change point
+        const l=bestCycle(tab,a,i,cycles),r=bestCycle(tab,i,b,cycles);
+        if(!l.k||!r.k||l.k%r.k===0||r.k%l.k===0||Math.min(l.confidence,r.confidence)<.2)continue;
+        const cost=l.cost+r.cost+price;if(!best||cost<best.cost-1e-6)best={cost,i,l,r};
+      }
+      if(!best||best.cost>=whole.cost)return cuts.push({a,b,cy:whole});
+      // start the new meter on one of its own downbeats, next to the change
+      let i=best.i;const down=x=>mod(x-best.i-best.r.phase,best.r.k)===0;
+      for(let d=0;d<best.r.k;d++){if(down(i+d)&&i+d<=b-6){i+=d;break}if(down(i-d)&&i-d>=a+6){i-=d;break}}
+      split(a,i,depth+1);split(i,b,depth+1);
+    };
+    split(0,n,0);
+    const out=[];
+    for(const c of cuts){const m=readMeter(times.slice(c.a,c.b),peaks,c.cy,s.bpm),down=Math.min(c.b-1,c.a+m.phase);
+      const last=out.at(-1);
+      if(last&&last.meter===m.meter&&last.unit===m.unit){last.to=c.b;continue}
+      out.push({from:c.a,to:c.b,down,...m})}
+    if(out.length)out.at(-1).to=times.length;
+    return out;
+  }
+  function buildSections(windows,features,duration){
+    const tempo=tempoSections(windows,features,duration);
+    if(!tempo.length)return {sections:[normalizeSection({...empty(duration),start:0},duration)],beats:[]};
+    const sections=[],beats=[];
+    for(const s of tempo){
+      s.anchor=firstBeat(features,s);
+      const times=trackBeats(features,[s],windows),local=peaksIn(features,s.start-.2,s.end+.2);
+      if(times.length<4){sections.push(normalizeSection({...s,meter:'4/4',unit:'q',meterConfidence:0},s.end));beats.push(...times);continue}
+      let parts=meterSections(s,times,local);
+      if(parts.length===1){const own=times.slice(parts[0].from,parts[0].to);
+        if(isHemiola(own,local,{...parts[0],phase:parts[0].down-parts[0].from})){
+          const slow={...s,bpm:s.bpm/1.5,anchor:times[parts[0].down]},again=trackBeats(features,[slow],[]);
+          if(again.length>=4){const p=meterSections(slow,again,local);if(p.every(x=>x.unit==='dq')){parts=p;s.bpm=slow.bpm;times.splice(0,times.length,...again)}}}}
+      parts.forEach((m,i)=>{
+        const start=i?times[m.from]:s.start,end=i<parts.length-1?times[parts[i+1].from]:s.end;
+        const own=times.slice(m.from,m.to).filter((_,j)=>mod(m.from+j-m.down,m.group)===0);
+        // exact average speed from the tracked beats, unless the tempo drifts
+        let bpm=s.bpm/m.group;const span=own.at(-1)-own[0],exact=60*(own.length-1)/span;if(own.length>=8&&Math.abs(exact/bpm-1)<.02)bpm=exact;
+        sections.push(normalizeSection({...s,...m,start,bpm,anchor:times[m.down]},end));beats.push(...own)});
+    }
+    // 2/4 against 4/4, or no evidence at all: follow a better supported neighbour at a
+    // similar pulse, and keep the confidence low so the page still asks for a check
+    sections.forEach((s,i)=>{for(const b of [sections[i-1],sections[i+1]]){if(!b?.bpm||!s.bpm||b.unit!==s.unit||b.meterConfidence<=s.meterConfidence||Math.abs(b.bpm/s.bpm-1)>.15)continue;
+      if(s.meterConfidence<.12||s.meter==='2/4'&&b.meter==='4/4'){s.meter=b.meter;s.meterConfidence=round(Math.min(s.meterConfidence,.35));break}}});
+    return {sections,beats:[...new Set(beats)].sort((a,b)=>a-b)};
   }
   function trackBeats(features,sections,windows){
     const out=[];
@@ -266,8 +387,8 @@
       const periodAt=t=>{
         let a=null,b=null;for(const w of nearWins){if(w.center<=t)a=w;else{b=w;break}}
         // Don't mix contradictory metric pulse units across section changes.
-        if(a&&(a.unit!==s.unit||Math.abs(a.bpm/s.bpm-1)>.28))a=null;
-        if(b&&(b.unit!==s.unit||Math.abs(b.bpm/s.bpm-1)>.28))b=null;
+        if(a&&Math.abs(a.bpm/s.bpm-1)>.28)a=null;
+        if(b&&Math.abs(b.bpm/s.bpm-1)>.28)b=null;
         const v=a&&b?a.bpm+(b.bpm-a.bpm)*clamp((t-a.center)/(b.center-a.center),0,1):a?.bpm||b?.bpm||s.bpm;
         return 60/clamp(v,20,300);
       };
@@ -304,7 +425,7 @@
       onProgress?.(.68+.28*(i+1)/centers.length);
       if(i%3===0)await pause();
     }
-    const sections=windowSections(windows,duration),beats=trackBeats(f,sections,windows);
+    const {sections,beats}=buildSections(windows,f,duration);
     const good=sections.filter(s=>s.bpm),main=good.reduce((a,b)=>!a||b.end-b.start>a.end-a.start?b:a,null)||empty(duration);
     onProgress?.(1);
     return {bpm:main.bpm,meter:main.meter,unit:main.unit,key:null,confidence:main.confidence,meterConfidence:main.meterConfidence,anchor:main.anchor,beats,sections,duration:round(duration)};

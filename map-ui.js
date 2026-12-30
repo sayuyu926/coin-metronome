@@ -48,7 +48,7 @@ function normalizeMap(raw,c={}){
   const a=valueNum(s.anchor);
   const confidence=validNum(s.confidence)?clamp(s.confidence,0,1):null;
   const meterConfidence=validNum(s.meterConfidence)?clamp(s.meterConfidence,0,1):null;
-  return {start,end:validNum(s.end)?valueNum(s.end):d,bpm:round(valueNum(s.bpm)),meter:s.meter,unit:s.meter==='free'?'q':s.unit,anchor:Number.isFinite(a)&&a>=-10&&a<=d+1?a:start,confidence,meterConfidence,...(s.manual?{manual:true}:{}),...(Array.isArray(s.beats)||ArrayBuffer.isView(s.beats)?{beats:timesOf(s.beats,d)}:{})};
+  return {start,end:validNum(s.end)?valueNum(s.end):d,bpm:round(valueNum(s.bpm)),meter:s.meter,unit:s.meter==='free'?'q':s.unit,anchor:Number.isFinite(a)&&a>=-10&&a<=d+1?a:start,confidence,meterConfidence,...(s.manual?{manual:true}:s.unheard?{unheard:true}:s.live?{live:true}:{}),...(Array.isArray(s.beats)||ArrayBuffer.isView(s.beats)?{beats:timesOf(s.beats,d)}:{})};
  }).sort((a,b)=>a.start-b.start);
  // Cover the initial silence without losing the detected first downbeat anchor.
  if(sections[0].start>0)sections[0].start=0;
@@ -245,7 +245,7 @@ function mount(options={}){
   setPosition(sec);options.onSeek?.(sec);
  }
  function markManual(s){
-  s.manual=true;s.confidence=null;s.meterConfidence=null;delete s.beats;
+  s.manual=true;s.confidence=null;s.meterConfidence=null;delete s.beats;delete s.live;delete s.unheard;
  }
  function recalc(){
   if(!map)return;
@@ -322,7 +322,7 @@ function mount(options={}){
    row.classList.toggle('rm-active',activeIndex()===i);
    const hdr=text('div',undefined,'rm-seg-head');
    const title=text('div',undefined,'rm-seg-head-label');title.append(text('b',(i+1)+'. '+fmt(s.start,true)+'–'+fmt(s.end,true)));
-   const quality=text('span',s.manual?'手動修正':'速度信心 '+confidenceText(s.confidence)+(s.meterConfidence!=null?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
+   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':'速度信心 '+confidenceText(s.confidence)+(s.meterConfidence!=null&&!s.unheard?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
    const go=button('跳至','',()=>seek(s.start));
    const rem=button('合併','',()=>removeSegment(i));rem.disabled=i===0||count===1;rem.title='移除此段，併入前一段';
    hdr.append(title,go,rem);row.append(hdr);
