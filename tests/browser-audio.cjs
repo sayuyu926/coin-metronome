@@ -30,10 +30,11 @@ const tab=({pcm,sr,mode})=>{
   navigator.mediaDevices.getDisplayMedia=grab;navigator.mediaDevices.getUserMedia=grab};
 (async()=>{
   await new Promise(r=>server.listen(0,r));const URL0='http://localhost:'+server.address().port+'/',browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']}),only=process.argv[2];
-  const pages=[],watch=p=>{p.errors=[];pages.push(p);p.on('pageerror',e=>p.errors.push(e.message));p.on('crash',()=>p.errors.push('page crashed'));return p};
+  // timing is measured with every other page closed: a dozen animated pages would only measure this machine
+  const pages=[],quiet=()=>Promise.all(pages.map(p=>p.isClosed()||p.context().close())),watch=p=>{p.errors=[];pages.push(p);p.on('pageerror',e=>p.errors.push(e.message));p.on('crash',()=>p.errors.push('page crashed'));return p};
   const open=async(live,o={})=>{const c=await browser.newContext({viewport:{width:1280,height:900},...o}),p=watch(await c.newPage());
     await c.route(u=>!u.href.startsWith(URL0)&&/^http/.test(u.href),r=>/youtube\.com/.test(r.request().url())?r.fulfill({contentType:'text/javascript',body:player}):r.abort());
-    await p.addInitScript(()=>{localStorage.metro1||(localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'file',recent:[],realt:false,realw:false}))});
+    await p.addInitScript(()=>{if(location.protocol==='http:')localStorage.metro1||(localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'file',recent:[],realt:false,realw:false}))});
     if(live)await p.addInitScript(tab,live);await p.goto(URL0);await p.waitForTimeout(300);return p};
   const rows=p=>p.$$eval('.rm-segment',l=>l.map(r=>{const v=[...r.querySelectorAll('input,select')].map(i=>i.value);return{start:+v[0],bpm:+v[1],meter:v[2],unit:v[3],anchor:+v[4],note:r.querySelector('.rm-quality').textContent}}));
   const show=l=>l.map(r=>`${r.start.toFixed(2)}s ${r.bpm} ${r.meter}`).join(' | ');
@@ -174,11 +175,6 @@ const tab=({pcm,sr,mode})=>{
         await p.reload();await p.waitForTimeout(400);ok(n+'remembered after reopening',await p.inputValue('#lang')===l&&await p.evaluate(()=>document.documentElement.lang)===l);
         await pick(p,'zh-Hant');ok(n+'back to the original',/^金幣節拍器/.test(await p.title())&&await p.textContent('h1')==='金幣節拍器'&&await p.textContent('#play')==='開始')}),
       (async()=>{const p=await open(null,{locale:'de-DE'});ok('Traditional Chinese first, whatever the browser speaks',await p.inputValue('#lang')==='zh-Hant'&&await p.textContent('h1')==='金幣節拍器')})(),
-      (async()=>{ // switching while the metronome runs: not one click moves
-        const p=await open();await p.evaluate(()=>{window.hits=[];const s=OscillatorNode.prototype.start;OscillatorNode.prototype.start=function(t){hits.push([t,this.context.currentTime]);return s.call(this,t)}});await p.selectOption('#tone','beep');await p.selectOption('#meter','4/4');await p.fill('#bpm','150');await p.press('#bpm','Enter');
-        const old=await kept(p);await p.click('#play');for(let i=0;i<12;i++){await p.waitForTimeout(350);await pick(p,LANGS[(i+1)%4])}
-        const h=await p.evaluate(()=>hits),d=h.slice(1).map((x,i)=>x[0]-h[i][0]),off=Math.max(...d.map(x=>Math.abs(x-.4)));ok('12 switches while playing: every click on time',h.length>9&&off<1e-6&&h.every(x=>x[0]>=x[1]),h.length+' clicks, largest error '+(off*1e3).toFixed(4)+' ms');
-        await pick(p,'en');ok('still playing, same settings',await p.textContent('#play')==='Stop'&&await kept(p)===old,await p.textContent('#play'));await p.click('#play')})(),
       (async()=>{ // names people typed, links and files stay the same in every language; messages follow
         const p=await open();await p.selectOption('#meter','6/8');await p.fill('#bpm','88');await p.press('#bpm','Enter');await p.click('#save');await p.fill('#sname','開始');await p.click('#skeep');await p.click('#sclose');
         await p.click('[data-tab=map]');await p.click('text=載入測試範例');await until(p,async()=>(await rows(p)).length>1);await p.fill('#rm-name','靜音');await p.click('text=儲存到本機');
@@ -186,11 +182,16 @@ const tab=({pcm,sr,mode})=>{
           await p.click('#save');await p.fill('#sname','開始');await p.click('#sshare');links.push(await p.inputValue('#slink'));await p.click('#sclose');json.push(await p.evaluate(()=>localStorage.getItem(Object.keys(localStorage).find(k=>/map|timeline/i.test(k)))));
           if(l!=='zh-Hant'){const x=l==='ja'?[]:await left(p),m=await missing(p);ok(l+': analysed song and messages translated',!x.length&&!m.length,[...x,...m].join(' | ').slice(0,300))}}
         ok('names are never translated',seen.every(s=>/^開始/.test(s)&&/\/靜音/.test(s)),seen.join(' | '));ok('share links and saved timelines are identical',new Set(links).size===1&&new Set(json).size===1&&!!json[0],links[0]);
-        const q=await open();await q.evaluate(()=>localStorage.setItem('coin-metronome:lang:v1','de'));await q.goto(links[0]);await q.reload();await q.waitForTimeout(500);ok('a link from another language opens',await q.textContent('#gname')==='開始'&&/96 BPM, 4\/4/.test(await q.textContent('#gsum'))&&!/\p{Script=Han}/u.test(await q.textContent('#gsum')),await q.textContent('#gsum'));await q.click('#guse');ok('and applies',/^96 4\/4/.test(await settings(q)),await settings(q));
+        const q=await open();await q.evaluate(()=>localStorage.setItem('coin-metronome:lang:v1','de'));await q.goto('about:blank');await q.goto(links[0]);await q.waitForSelector('#guse',{state:'visible'});ok('a link from another language opens',await q.textContent('#gname')==='開始'&&/96 BPM, 4\/4/.test(await q.textContent('#gsum'))&&!/\p{Script=Han}/u.test(await q.textContent('#gsum')),await q.textContent('#gsum'));await q.click('#guse');ok('and applies',/^96 4\/4/.test(await settings(q)),await settings(q));
         const junk=path.join(TMP,'i18n.mp3');fs.writeFileSync(junk,'not audio');const err=[];for(const l of ['en','ja','de']){await pick(p,l);await p.setInputFiles('#file',junk);await until(p,async()=>/MP3/.test(await say(p)));err.push(await say(p));await p.setInputFiles('#file',[])}await pick(p,'zh-Hant');err.push(await say(p));
         ok('error message in each language',/No sound/.test(err[0])&&/再生できません/.test(err[1])&&/kein Ton/.test(err[2])&&/讀不出/.test(err[3]),err.join(' | '));
         const asked=[];p.on('dialog',d=>{asked.push(d.message());d.dismiss()});await pick(p,'de');await p.click('text=Zeitleiste leeren');ok('the browser question too',asked.length===1&&/Wirklich leeren/.test(asked[0]),asked.join());
         const r=await rows(p);await p.fill('.rm-segment:nth-child(2) input:nth-of-type(1)',String(r[1].start)).catch(()=>{});await p.focus('#rm-name');await p.fill('#rm-name','Mein 速度');await pick(p,'en');ok('text being typed is left alone',await p.inputValue('#rm-name')==='Mein 速度')})()]);
+    await quiet();await (async()=>{ // switching while the metronome runs: not one click moves
+        const p=await open();await p.evaluate(()=>{window.hits=[];const s=OscillatorNode.prototype.start;OscillatorNode.prototype.start=function(t){hits.push([t,this.context.currentTime]);return s.call(this,t)}});await p.selectOption('#tone','beep');await p.selectOption('#meter','4/4');await p.fill('#bpm','150');await p.press('#bpm','Enter');
+        const old=await kept(p);await p.click('#play');for(let i=0;i<12;i++){await p.waitForTimeout(350);await pick(p,LANGS[(i+1)%4])}
+        const h=await p.evaluate(()=>hits),d=h.slice(1).map((x,i)=>x[0]-h[i][0]),off=Math.max(...d.map(x=>Math.abs(x-.4)));ok('12 switches while playing: every click on time',h.length>9&&off<1e-6&&h.every(x=>x[0]>=x[1]),h.length+' clicks, largest error '+(off*1e3).toFixed(4)+' ms');
+        await pick(p,'en');ok('still playing, same settings',await p.textContent('#play')==='Stop'&&await kept(p)===old,await p.textContent('#play'));await p.click('#play')})();
   },
   async eggs(){ // scenery surprises: on the first beat, every kind draws, and the clicks never notice
     const start=async(o={},c={})=>{const p=await open(null,c);await p.evaluate(o=>localStorage.metro1=JSON.stringify({bpm:120,meter:'4/4',lv:[3,1,2,1],unit:'q',sub:1,tone:'beep',level:'basic',realt:false,realw:false,recent:[],...o}),o);
@@ -214,7 +215,7 @@ const tab=({pcm,sr,mode})=>{
           if(await p.textContent('#play')==='開始')await p.click('#play');await until(p,()=>p.evaluate(()=>CoinEggs.egg?.kind===want),6000);await p.waitForTimeout(1500);drawn.push([k,await p.evaluate(()=>paints)])}
         ok(place+': all of them are painted',drawn.every(x=>x[1]>0),drawn.join(' '))})]);
     // the same twelve seconds with none and with one after the other, 13 clicks a second; one at a time so they do not slow each other
-    const cost=[];for(const on of [false,true]){const p=await start({bpm:200,sub:4,place:'town',egg:on?'mid':'off'});if(on)await p.evaluate(()=>{const l=['passer','stray','pigeons','dance','treasure'];let i=0;setInterval(()=>{if(!CoinEggs.egg)CoinEggs.force(l[i++%5])},400)});await p.click('#play');await p.waitForTimeout(12000);const w=await p.evaluate(()=>work.slice(30).sort((a,b)=>a-b)),g=await grid(p,.075);cost.push({...g,eggs:await p.evaluate(()=>CoinEggs.log.length),frames:w.length,mid:w[w.length>>1],p95:w[Math.floor(w.length*.95)]})}
+    await quiet();const cost=[];for(const on of [false,true]){await quiet();const p=await start({bpm:200,sub:4,place:'town',egg:on?'mid':'off'});if(on)await p.evaluate(()=>{const l=['passer','stray','pigeons','dance','treasure'];let i=0;setInterval(()=>{if(!CoinEggs.egg)CoinEggs.force(l[i++%5])},400)});await p.click('#play');await p.waitForTimeout(12000);const w=await p.evaluate(()=>work.slice(30).sort((a,b)=>a-b)),g=await grid(p,.075);cost.push({...g,eggs:await p.evaluate(()=>CoinEggs.log.length),frames:w.length,mid:w[w.length>>1],p95:w[Math.floor(w.length*.95)]})}
     const f=c=>`${c.n} clicks, error ${c.err.toFixed(6)} ms, late ${c.late}, ${c.eggs} surprises, ${c.frames} frames, ${c.mid.toFixed(1)}/${c.p95.toFixed(1)} ms per frame`;
     ok('off: exact',cost[0].err<1e-6&&!cost[0].late&&!cost[0].eggs,f(cost[0]));ok('on without a break: just as exact',cost[1].err<1e-6&&!cost[1].late&&cost[1].eggs>=4&&Math.abs(cost[1].n-cost[0].n)<=4,f(cost[1]));ok('and the picture stays as fast',cost[1].mid<=cost[0].mid*1.5+1&&cost[1].frames>cost[0].frames*.8);
   }};
