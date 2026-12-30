@@ -185,6 +185,7 @@ body:not(.basic) .quick{grid-template-columns:repeat(4,minmax(0,1fr))}
 <div class="pair"><div><label class="sw"><input type="checkbox" id="realt">日夜跟著真實時間</label><div class="seg" id="time" role="group" aria-label="時段"><button data-v="dawn">清晨</button><button data-v="day">白天</button><button data-v="dusk">黃昏</button><button data-v="night">夜晚</button></div></div>
 <div><label class="sw" id="realwx"><input type="checkbox" id="realw">天氣跟著真實世界</label><div id="wherebox"><select id="where" aria-label="地點"></select></div><select id="wxm" aria-label="天氣"><option value="clear">晴天</option><option value="cloudy">多雲</option><option value="rain">下雨</option><option value="storm">雷雨</option><option value="snow">下雪</option><option value="fog">起霧</option></select></div></div>
 <p class="small" id="wxnote" style="margin-top:8px"></p>
+<span class="lab" id="egglab">場景小彩蛋</span><div class="seg" id="egg" role="group" aria-labelledby="egglab" aria-describedby="eggnote"><button data-v="off">關閉彩蛋</button><button data-v="low">低頻</button><button data-v="mid">中頻</button></div><p class="small" id="eggnote"></p>
 <label class="sw"><input type="checkbox" id="items">收集金幣（關閉後改成音符和休止符）</label>
 <div class="row" id="resetrow" style="margin-top:8px"><button id="reset">金幣歸零</button></div>
 </section><section class="pane" id="p-map" hidden><div id="map-ui"></div></section>
@@ -197,7 +198,7 @@ body:not(.basic) .quick{grid-template-columns:repeat(4,minmax(0,1fr))}
 <div id="slinkbox" hidden><label for="slink">分享連結</label><input id="slink" readonly></div><p class="status" id="smsg" role="status"></p>
 <div class="row end"><button id="sdel" hidden>刪除這首</button><button id="sclose">關閉</button></div></dialog>
 <dialog id="got" aria-labelledby="gott"><h2 id="gott">收到分享的節拍設定</h2><p id="gname" data-user style="font-size:19px"></p><p id="gsum" class="small"></p><div class="row" style="margin-top:16px"><button class="y big" id="guse">套用</button><button class="big" id="gno">不用了</button></div></dialog>
-<script src="i18n-dict.js"></script><script src="i18n.js"></script><script src="scene.js"></script><script src="analysis-v2.js"></script><script src="timeline-core.js"></script><script src="live-map.js"></script><script src="live-follow.js"></script><script src="map-ui.js"></script>
+<script src="i18n-dict.js"></script><script src="i18n.js"></script><script src="scene-eggs.js"></script><script src="scene.js"></script><script src="analysis-v2.js"></script><script src="timeline-core.js"></script><script src="live-map.js"></script><script src="live-follow.js"></script><script src="map-ui.js"></script>
 <script id="dsp">
 function analyze(x,sr){
   const fft=(re,im)=>{const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
@@ -283,7 +284,7 @@ const normalizeRhythm=s=>{s.unit=s.meter==='free'?'q':validUnit(s.unit)?s.unit:l
 const snapSettings=()=>({bpm:st.bpm,meter:st.meter,lv:[...st.lv],key:st.key,sub:st.sub,tone:st.tone,unit:st.unit,groups:[...st.groups]});
 const KN=['C','Db','D','Eb','E','F','F#','G','Ab','A','Bb','B'],KM=['C','C#','D','Eb','E','F','F#','G','G#','A','Bb','B'];
 const zh=n=>(n[1]=='b'?'降 ':n[1]=='#'?'升 ':'')+n[0],keyName=k=>k<0?'未設定':k<12?zh(KN[k])+' 大調':zh(KM[k-12])+' 小調';
-const def={bpm:92,meter:'4/4',lv:[3,1,2,1],unit:'q',groups:[1,1,1,1],sub:1,tone:'coin',vol:80,who:1,skin:0,face:'auto',pet:'cat',place:'river',realt:true,time:'day',realw:true,wxm:'clear',loc:null,pos:null,wx:null,items:'coin',tab:'sync',level:'basic',coins:0,mvol:80,mix:false,key:-1,recent:[]};
+const def={bpm:92,meter:'4/4',lv:[3,1,2,1],unit:'q',groups:[1,1,1,1],sub:1,tone:'coin',vol:80,who:1,skin:0,face:'auto',pet:'cat',place:'river',realt:true,time:'day',realw:true,wxm:'clear',loc:null,pos:null,wx:null,items:'coin',egg:'low',tab:'sync',level:'basic',coins:0,mvol:80,mix:false,key:-1,recent:[]};
 let song=null,src=null,t0=0,fine=0,pos=0,mus;let st={...def},before=null,res=null,playing=false,ctx,out,sample=null,job=null,cancelJob=null;
 const load=o=>{if(!o||typeof o!='object')return;const s={...def,...o};if(!okLv(s.meter,s.lv))return;normalizeRhythm(Object.assign(s,{unit:o.unit,groups:o.groups}));s.bpm=lim(s.bpm);if(!['basic','adv'].includes(o.level))s.level='basic';if(!Array.isArray(s.recent))s.recent=[];s.who=s.who=='girl'?2:s.who=='boy'?1:+s.who>=1&&+s.who<=6?+s.who:1;st=s};
 const lim=b=>Math.min(300,Math.max(20,Number.isFinite(+b)?Math.round(+b*100)/100:92));
@@ -393,7 +394,7 @@ const yLoad=async(id,pre)=>{$('cands').replaceChildren();try{await audio()}catch
     onPlaybackRateChange:mine(e=>{if(RhythmLive.active)phaseLiveReset();y.rate=e.data||1;y.t0=null;y.s=[];$('rate').value=y.rate;draw()}),
     onError:mine(e=>{const c=e.data;yClose();say(c==101||c==150?'這部影片的主人不允許在其他網站播放，請換一個版本，例如歌詞版或官方音源。':c==100?'找不到這部影片，可能已刪除或設為私人。':'這部影片無法播放，請檢查連結。',1)})}});draw();yBtn()};
 const clearHighlight=()=>{$('cells').querySelectorAll('.on,.group-active').forEach(e=>e.classList.remove('on','group-active'))};
-const halt=()=>{phaseCursor=null;clearHighlight();cancelHits(true);q=[];last=0;shown=null};
+const halt=()=>{eggs.stop();phaseCursor=null;clearHighlight();cancelHits(true);q=[];last=0;shown=null};
 const pump=()=>{yClock();if(!playing)return;if(!rhythmSafe()){stop();denseMessage();return}if(src)return pumpSong();if(Y)return pumpY();if(next<ctx.currentTime-.2)next=ctx.currentTime+.05;
   while(next<ctx.currentTime+(document.hidden?1.3:.12)){const d=beatLen();cell%=st.lv.length;const len=60/st.bpm/d;
     if(!sb){const lv=pulseLevel(cell);hit(next,lv);q.push({t:next,cell,len,lv})}else if(pulseLevel(cell))hit(next,.5);
@@ -401,9 +402,12 @@ const pump=()=>{yClock();if(!playing)return;if(!rhythmSafe()){stop();denseMessag
 try{const w=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),25)'])));w.onmessage=pump;w.onerror=()=>setInterval(pump,25)}catch{setInterval(pump,25)}
 const still=matchMedia('(prefers-reduced-motion:reduce)');let phase=0,last=0,bar=0;
 const V={n:0,cell:0,t:0,len:.6},paint=Scene($('scene'));
-let gaitT='';const frame=ms=>{requestAnimationFrame(frame);const on=playing&&!!ctx;if(on){const now=ctx.currentTime;while(q.length&&q[0].t<=now){const e=q.shift();if(e.mapEvent)phaseApplySettings(e.mapEvent);clearHighlight();shown=e.cell;$('cells').children[shown]?.classList.add('on');if(st.sub===0){const g=$('cells').children[shown]?.dataset.group;for(const b of $('cells').children)if(b.dataset.group===g)b.classList.add('group-active');}V.n=last?V.n+1:0;V.cell=e.cell;V.t=e.t;V.len=e.len;last=e.t;if(e.lv&&st.items=='coin'){st.coins++;$('reset').disabled=false;$('coins').textContent='×'+st.coins}}}
+/* surprises are chosen from the beats already shown; they only read the clock and never schedule sound */
+const eggs=window.CoinEggs=SceneEggs.director();
+const eggScene=()=>{const s=sun();return{place:st.place,weather:kind(),night:s.hour<s.rise-.2||s.hour>s.set+.2,pet:st.pet,items:st.items,sky:$('scene').height>=500,calm:still.matches}};
+let gaitT='';const frame=ms=>{requestAnimationFrame(frame);const on=playing&&!!ctx;if(on){const now=ctx.currentTime;while(q.length&&q[0].t<=now){const e=q.shift();if(e.mapEvent)phaseApplySettings(e.mapEvent);clearHighlight();shown=e.cell;$('cells').children[shown]?.classList.add('on');if(st.sub===0){const g=$('cells').children[shown]?.dataset.group;for(const b of $('cells').children)if(b.dataset.group===g)b.classList.add('group-active');}V.n=last?V.n+1:0;V.cell=e.cell;V.t=e.t;V.len=e.len;last=e.t;if(e.lv&&st.items=='coin'){st.coins++;$('reset').disabled=false;$('coins').textContent='×'+st.coins}if(!q.length||q[0].t>now)eggs.beat({t:e.t,n:V.n,cell:e.cell,cells:st.lv.length,len:e.len,bpm:st.bpm*rt(),key:[st.meter,st.unit,st.groups.join('+')].join(),free:st.meter==='free',scene:eggScene()})}}
   const b=st.bpm*rt(),go=on&&!!last,g=!go?'休息中':b<70?'散步':b<100?'快走':b<125?'健走':b<160?'小跑':b<190?'快跑':'全力衝刺';if(g!=gaitT)$('gait').textContent=gaitT=g;
-  paint({on:go,bpm:b,div:beatLen(),lv:st.lv.map((_,i)=>pulseLevel(i)),denom:meterParts(st.meter)[1],groups:st.groups,cell:V.cell,n:V.n,frac:go?Math.min(1,(ctx.currentTime-V.t)/V.len):0,len:V.len,who:st.who,pet:st.pet,skin:st.skin,focus:st.face=='1'||(st.face=='auto'&&b>=160&&go),sub:st.sub,items:st.items,place:st.place,weather:kind(),...sun(),calm:still.matches},ms)};requestAnimationFrame(frame);
+  paint({on:go,bpm:b,div:beatLen(),lv:st.lv.map((_,i)=>pulseLevel(i)),denom:meterParts(st.meter)[1],groups:st.groups,cell:V.cell,n:V.n,frac:go?Math.min(1,(ctx.currentTime-V.t)/V.len):0,len:V.len,who:st.who,pet:st.pet,skin:st.skin,focus:st.face=='1'||(st.face=='auto'&&b>=160&&go),sub:st.sub,items:st.items,place:st.place,weather:kind(),...sun(),calm:still.matches,egg:go?eggs.now(V.n,Math.min(1,(ctx.currentTime-V.t)/V.len),beatLen()):null},ms)};requestAnimationFrame(frame);
 
 const stop=()=>{if(Y){playing=false;halt();return yBtn()}if(src){pos=here();cut();$('both').textContent='音樂和節拍器一起播';setTimeout(draw)}playing=false;$('play').textContent='開始';halt()};
 const toggle=async()=>{if(!playing&&!rhythmSafe())return denseMessage();if(Y){try{await audio()}catch{}if(!Y?.p?.playVideo)return;return Y.state==1?Y.p.pauseVideo():Y.p.playVideo()}if(playing)return stop();if(song?.map&&!job)return playSong();if(job=='mic'||job=='hear')return;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次開始。',1)}if(playing)return;playing=true;cell=sb=phase=last=bar=0;next=ctx.currentTime+.08;$('play').textContent='停止'};
@@ -643,7 +647,8 @@ if(!['none','cat','dog'].includes(st.pet))st.pet='cat';
 $('who').innerHTML=CH.map((n,i)=>`<button data-v="${i+1}"><i style="--p:url(assets/chars/${i+1}00.webp)"></i><span>${n}</span></button>`).join('');
 $('place').innerHTML=Object.entries(PL).map(([k,[n,x]])=>`<button data-v="${k}"><i style="--p:url(assets/${k}.webp);--x:${x}"></i><span>${n}</span></button>`).join('');
 $('where').innerHTML='<option value="">選擇地點</option><option value="me">用我現在的位置</option>'+Object.keys(CITY).map(c=>`<option>${c}</option>`).join('');
-for(const k of ['who','skin','face','pet','place','time'])$(k).onclick=e=>{const b=e.target.closest('button');if(!b)return;st[k]=k=='who'||k=='skin'?+b.dataset.v:b.dataset.v;draw()};
+if(!Object.hasOwn(SceneEggs.LEVELS,st.egg))st.egg='low';
+for(const k of ['who','skin','face','pet','place','time','egg'])$(k).onclick=e=>{const b=e.target.closest('button');if(!b)return;st[k]=k=='who'||k=='skin'?+b.dataset.v:b.dataset.v;draw()};
 $('realt').onchange=e=>{st.realt=e.target.checked;draw()};$('realw').onchange=e=>{st.realw=e.target.checked;draw();weather(1)};$('wxm').onchange=e=>{st.wxm=e.target.value;draw()};
 $('items').onchange=e=>{st.items=e.target.checked?'coin':'note';draw()};
 let arm=0;$('reset').onclick=()=>{if(arm){clearTimeout(arm);arm=0;st.coins=0;$('reset').textContent='已歸零';setTimeout(()=>{if(!arm)$('reset').textContent='金幣歸零'},1400);return draw()}$('reset').textContent='再按一次，確定歸零';arm=setTimeout(()=>{arm=0;$('reset').textContent='金幣歸零'},4000)};
@@ -661,7 +666,7 @@ const sun=()=>{const w=wxOK()&&st.wx.rise!=null&&st.wx.set>st.wx.rise+2?st.wx:nu
 const kind=()=>st.realw&&!noEmbed?(wxOK()?st.wx.kind:'clear'):st.wxm;
 const lookNote=()=>{const real=st.realw&&!noEmbed,n=$('wxnote'),s=sun(),bits=[];if(st.realt)bits.push(`${String(Math.floor(s.hour)).padStart(2,0)}:${String(Math.floor(s.hour%1*60+.01)).padStart(2,0)}`);bits.push(WX[kind()]);if(real&&wxOK()){bits.push(st.wx.temp+'°C');bits.unshift(st.loc=='me'?'目前位置':st.loc)}$('sky').textContent=bits.slice(innerWidth<520&&bits.length>3?1:0).join('　');
   n.textContent=noEmbed?'這個版本查不到即時天氣，可以自己選。':!real?'':wxBusy?'正在查天氣…':wxErr||(!st.loc?'選一個地點，就會顯示當地現在的天氣。':'');if(real&&wxOK()&&!wxErr&&!wxBusy){const a=document.createElement('a');a.href='https://open-meteo.com/';a.target='_blank';a.rel='noopener';a.textContent='Open-Meteo';n.append('天氣資料：',a,'，每 30 分鐘更新。')}};
-const drawLook=()=>{for(const k of ['who','skin','face','pet','place','time'])for(const b of $(k).querySelectorAll('button'))b.setAttribute('aria-pressed',String(st[k])==b.dataset.v);
+const drawLook=()=>{eggs.level=st.egg;$('eggnote').textContent=still.matches?'系統已設定減少動態效果，彩蛋不會出現。':'每隔幾個樂句，偶爾會在強拍出現小動畫；不會發出聲音。';for(const k of ['who','skin','face','pet','place','time','egg'])for(const b of $(k).querySelectorAll('button'))b.setAttribute('aria-pressed',String(st[k])==b.dataset.v);
   $('realt').checked=st.realt;$('time').hidden=st.realt;$('realw').checked=st.realw;$('realwx').hidden=noEmbed;const real=st.realw&&!noEmbed;$('wherebox').hidden=!real;$('wxm').hidden=real;$('wxm').value=st.wxm;$('wxm').style.marginTop=noEmbed?'12px':'';$('where').value=st.loc;const c=st.items=='coin';$('items').checked=c;$('purse').hidden=$('resetrow').hidden=!c;$('reset').disabled=!st.coins&&!arm;lookNote()};
 setInterval(()=>{lookNote();if(!document.hidden)weather()},3e4);document.addEventListener('visibilitychange',()=>{if(!document.hidden)weather()});
 

@@ -1,4 +1,4 @@
-/* Language menu and scene surprises. Loaded last. */
+/* Language menu. Loaded last. */
 #lang{flex:none;width:auto;height:46px;padding:0 8px;font-size:16px;margin-right:auto}
 #lang+.view-actions{margin-left:0}
 .top #level{margin-right:0}
