@@ -1,9 +1,39 @@
 /* The appearance layer intentionally recolours the UI only; the pixel scene,
    weather, character sprites and music state are not changed. */
 :root {
-  --accent-hi: color-mix(in srgb, var(--gold), #fff 48%);
+  --accent-hi:var(--gold);
   --mode-platform: light-dark(#8d829d,#4a537f);
   --mode-lip: light-dark(#d0c6d9,#7980ac);
+}
+/* Older browser engines may parse custom properties but not light-dark()
+   at computed-value time. Explicit colours preserve system and forced themes. */
+@supports not (color:light-dark(#000,#fff)){
+  :root,:root[data-theme="light"]{
+    --bg:#e6dcc6;--panel:#fbf5e6;--well:#efe5cd;--field:#fffdf6;
+    --ink:#2c2036;--mute:#665670;--edge:#4a3444;--trim:#c79a4a;--rule:#dccfb1;
+    --btn:#fffdf6;--btnlo:#d9cbad;--act:#8f2f3c;--err:#a8232d;
+    --mode-platform:#8d829d;--mode-lip:#d0c6d9;
+  }
+  :root[data-theme="dark"]{
+    --bg:#10132b;--panel:#1b2044;--well:#12163333;--field:#12163a;
+    --ink:#f4ecd8;--mute:#b9b6d6;--edge:#070920;--trim:#a9823f;--rule:#343a68;
+    --btn:#2d3466;--btnlo:#1c2147;--act:#f2b93b;--err:#ffaaa0;
+    --mode-platform:#4a537f;--mode-lip:#7980ac;
+  }
+  @media(prefers-color-scheme:dark){
+    :root:not([data-theme]){
+      --bg:#10132b;--panel:#1b2044;--well:#12163333;--field:#12163a;
+      --ink:#f4ecd8;--mute:#b9b6d6;--edge:#070920;--trim:#a9823f;--rule:#343a68;
+      --btn:#2d3466;--btnlo:#1c2147;--act:#f2b93b;--err:#ffaaa0;
+      --mode-platform:#4a537f;--mode-lip:#7980ac;
+    }
+  }
+}
+@supports (color:color-mix(in srgb,#000,#fff)){
+  :root{--accent-hi:color-mix(in srgb,var(--gold),#fff 48%)}
+}
+@supports not (color:color-mix(in srgb,#000,#fff)){
+  button,.btn{box-shadow:inset 0 -4px var(--d),inset 0 1px #ffffff73}
 }
 :root[data-ui-theme="forest"] {
   color-scheme:light;
@@ -45,6 +75,10 @@
   min-height:43px;min-width:80px;line-height:1.15;font-size:17px;
   border:2px solid var(--edge);border-radius:0;color:var(--mode-text);
   background:var(--mode-face);white-space:nowrap;
+  box-shadow:inset 0 2px #ffffff9e,inset 2px 0 #ffffff59,
+    inset -2px 0 var(--mode-low),inset 0 -7px var(--mode-low),
+    0 3px 0 var(--mode-lip),0 5px 0 var(--mode-platform),
+    0 7px 0 var(--edge),-2px 4px 0 var(--edge),2px 4px 0 var(--edge);
   box-shadow:inset 0 2px color-mix(in srgb,var(--mode-face),#fff 62%),
     inset 2px 0 color-mix(in srgb,var(--mode-face),#fff 35%),
     inset -2px 0 var(--mode-low),inset 0 -7px var(--mode-low),
@@ -55,6 +89,10 @@
 #level button[aria-pressed="true"],#level button.sel {
   --mode-face:var(--gold);--mode-low:var(--goldlo);--mode-text:var(--on);
   transform:translateY(3px);padding-bottom:6px;padding-top:8px;
+  box-shadow:inset 0 2px #ffffff73,inset 2px 0 #ffffff4d,
+    inset -2px 0 var(--mode-low),inset 0 -4px var(--mode-low),
+    0 2px 0 var(--mode-platform),0 4px 0 var(--edge),
+    -2px 2px 0 var(--edge),2px 2px 0 var(--edge);
   box-shadow:inset 0 2px color-mix(in srgb,var(--mode-face),#fff 45%),
     inset 2px 0 color-mix(in srgb,var(--mode-face),#fff 30%),
     inset -2px 0 var(--mode-low),inset 0 -4px var(--mode-low),
@@ -68,7 +106,7 @@
 #level button:focus-visible {outline:3px solid var(--act);outline-offset:5px;z-index:1}
 #themeBtn {flex:none;display:inline-flex;gap:7px;align-items:center;justify-content:center;white-space:nowrap;min-width:72px;padding-inline:12px;min-height:43px}
 #themeBtn::before {content:"";width:14px;height:14px;flex:none;border:1px solid var(--edge);background:conic-gradient(var(--gold) 0 25%, var(--panel) 25% 50%, var(--act) 50% 75%, var(--btnlo) 75% 100%);box-shadow:1px 1px var(--edge)}
-#themeDialog {width:min(460px,calc(100vw - 28px));max-height:calc(100dvh - 28px);max-height:calc(100svh - 28px);overflow:auto}
+#themeDialog {width:min(460px,calc(100vw - 28px));max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);max-height:calc(100svh - 28px);overflow:auto}
 #themeDialog h2{margin-bottom:5px}
 #themeDialog .theme-intro{margin-bottom:15px}
 .theme-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
@@ -93,7 +131,7 @@
 #cells i{background:linear-gradient(var(--accent-hi),var(--gold) 30%,var(--goldlo))}
 input[type=range]::-webkit-slider-thumb{background:linear-gradient(90deg,var(--accent-hi) 0 4px,var(--gold) 4px 15px,var(--goldlo) 15px)}
 input[type=range]::-moz-range-thumb{background:var(--gold)}
-.rm-root .rm-block::before{background:color-mix(in srgb,var(--gold),var(--btnlo) 25%);border-top-color:var(--goldlo)}
+.rm-root .rm-block::before{background:var(--gold);border-top-color:var(--goldlo)}
 .rm-root .rm-block[data-band="1"]::before{background:#7fa590;border-top-color:#4a795b}
 .rm-root .rm-block[data-band="2"]::before{background:#b2a0d0;border-top-color:#8e76b3}
 .rm-root .rm-block.rm-playing::before{background:var(--gold);border-top-color:var(--goldlo)}
