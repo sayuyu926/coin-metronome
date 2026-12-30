@@ -427,10 +427,11 @@
     for(let i=0;i<n;i++){const step=[0,1].map(k=>cost[k]<=cost[1-k]+SWITCH?k:1-k);from.push(step);cost=[0,1].map(k=>cost[step[k]]+(step[k]===k?0:SWITCH)+(kind[i]===k?0:2.2))}
     for(let i=n-1,k=cost[1]<cost[0]?1:0;i>0;i--){const p=from[i][k];if(p!==k)edges.splice(1,0,i);k=p}
     edges.push(n);
-    // keep a change only between stretches of 8 beats and more that clearly differ, or 6 that leave no doubt
+    // keep a change only between stretches of 10 beats and more that clearly differ, or 6 that leave no doubt;
+    // at high speed the thirds lie so close together that chance finds them for a few seconds: ask for 4 s
     const share=e=>(sum[edges[e+1]]-sum[edges[e]])/(edges[e+1]-edges[e]);
     for(let again=true;again;){again=false;let worst=0,at=-1;
-      for(let e=1;e<edges.length-1;e++){const short=Math.min(edges[e]-edges[e-1],edges[e+1]-edges[e]),diff=Math.abs(share(e-1)-share(e)),bad=short<8&&(short<6||diff<.8)?20-short:diff<=.6?1:0;if(bad>worst){worst=bad;at=e}}
+      for(let e=1;e<edges.length-1;e++){const short=Math.min(edges[e]-edges[e-1],edges[e+1]-edges[e]),brief=short<10&&short*period<3.9,diff=Math.abs(share(e-1)-share(e)),bad=brief||short<6||short<10&&diff<.8?20-short:diff<=.6?1:0;if(bad>worst){worst=bad;at=e}}
       if(at>0){edges.splice(at,1);again=true}}
     for(let e=1;e<edges.length;e++)split(edges[e-1],edges[e],0);
     const out=[];

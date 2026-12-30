@@ -7,12 +7,13 @@ node tests/rhythm-cases.cjs --seeds 8 --check          # 固定題庫，低於�
 node tests/rhythm-cases.cjs --random 300 --from 5000   # 隨機題
 node tests/rhythm-cases.cjs --random 200 --from 7000 --changes   # 倍速、半速、同速換拍、換細分
 node tests/rhythm-cases.cjs --returns --random 90 --from 9000    # 去了又回：複拍倍速、同速多段換拍
-node --test tests/analysis-changes.test.cjs            # 第一、二輪驗收的反例：倍速、換拍、靜音與底噪、190–300 BPM
+node --test tests/analysis-changes.test.cjs            # 第一到三輪驗收的反例：倍速、換拍（含只有兩小節）、靜音與底噪、190–300 BPM
 node tests/live-calibration.cjs 150 5000               # 跟拍視窗：信心值對應的實際正確率
 node --test tests/live-map.test.cjs                    # 時間軸邏輯
 node --test tests/i18n.test.cjs                        # 四語字典：程式裡每一句中文都要有翻譯
 node --test tests/scene-eggs.test.cjs                  # 彩蛋觸發：小節、樂句、機率、冷卻、固定種子
 node tests/browser-audio.cjs [upload|errors|live|follow|states|mic|views|i18n|eggs]   # 真實 Chromium，需要 playwright；MP3/M4A 需要 ffmpeg
+node tests/browser-harness.cjs                         # 故意放入錯誤，確認瀏覽器測試真的會失敗（需要 playwright）
 ```
 
 `ANALYSIS=舊版路徑 node tests/rhythm-cases.cjs …` 可拿其他版本對照。
@@ -76,8 +77,9 @@ WAV 失敗、等待逾時、**任何一個分頁**的頁面錯誤、不存在的
 
 - 大鼓＋小鼓的 2/4 與 4/4 聲音相同，一律寫成 4/4 並給低信心；隨機題不出這種題目。
 - 同速 2/4 換 4/4 只差在隔小節的重音，切換點可能差一到兩小節，2/4 段的信心也偏低。
-- 190–300 BPM：拍間聲音和拍點一樣清楚、而且找得到完整小節時才讀成高速，信心固定不超過 0.5，並提示「也可能是一半」。八分音符伴奏若與主拍同樣清楚，仍可能被誤讀成兩倍；只有規律脈衝時仍可能讀成一半。
-- 3/4→9/8→3/4、中段較短的 4/4→3/4→4/4 偶爾會漏掉中段；偶爾多出很短的假段落。
+- 190–300 BPM：拍間聲音和拍點一樣清楚、而且找得到完整小節時才讀成高速，信心固定不超過 0.5，並提示「也可能是一半」。智慧跟拍的 12 秒視窗仍會讀成一半（208 → 104），但會提示「也可能是 208 BPM」並降低信心。八分音符伴奏若與主拍同樣清楚，仍可能被誤讀成兩倍；只有規律脈衝時仍可能讀成一半。
+- 只有一小節的換拍不會標出（常常只是過門）。兩小節的換拍會切出來並標低信心，或把整段標成「拍號待確認」；雜音多時仍可能漏掉，例如手彈感的 3/4→兩小節 9/8→3/4。三小節的 4/4 夾在 3/4 中間也可能漏掉。
+- 偶爾多出很短的假段落。
 - 副歌突然改成同樣大聲的八分音符，與真正倍速很像；要有「小節也變短」的證據才會當成倍速。
 - 4 秒以上的靜音（含平穩底噪）標成「聽不到拍點，沿用鄰近速度」，信心為 0；兩段靜音之間不到 3 秒的樂段保留聽到的拍點，但標「拍號待確認」；靜音後的樂段會重新找第一拍。
 - 慢歌若有明顯八分音符，速度可能被讀成兩倍。12/8 與 6/8、5/4 與 4/4 重音不明顯時會混淆，通常伴隨低信心，但「信心很高卻錯」仍會發生（上表 7/275）。
