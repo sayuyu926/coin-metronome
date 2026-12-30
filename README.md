@@ -5,6 +5,7 @@
 網站：https://sayuyu926.github.io/coin-metronome/
 
 - `index.html`：頁面、節拍器、YouTube 同步、聲音分析、日夜和天氣設定
+- `analysis-v2.js`：速度與拍號分析；`live-follow.js`、`live-map.js`：即時跟拍與其時間軸；測試說明見 `tests/README-audio.md`
 - `scene.js`：場景、光線、天氣、河流、金幣和音符
 - `assets/chars/`：角色動畫，檔名是「角色 1–6、膚色 0–2、表情 0–1」。每格 128 × 128，由左到右是正面站姿、右側站姿、走 4 格、跑 4 格
 - `assets/`：三個場景的底圖、貓和邊牧、音符字型

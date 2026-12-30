@@ -13,6 +13,7 @@
   const abort=()=>new DOMException('分析已取消','AbortError');
   const empty=(duration=0)=>({bpm:null,meter:'4/4',unit:'q',confidence:0,meterConfidence:0,anchor:0,beats:[],duration});
   const WORKER_URL=typeof document!=='undefined'&&document.currentScript?.src||null;
+  const LEAD=.005; // seconds; measured on synthesized pulses
   const N=512, table=new Float32Array(N), cosine=new Float32Array(N/2), sine=new Float32Array(N/2), reverse=new Int16Array(N);
   for(let i=0;i<N;i++){table[i]=.5-.5*Math.cos(2*Math.PI*i/N);let v=i,b=0;for(let j=0;j<9;j++){b=(b<<1)|(v&1);v>>=1}reverse[i]=b}
   for(let i=0;i<N/2;i++){cosine[i]=Math.cos(2*Math.PI*i/N);sine[i]=-Math.sin(2*Math.PI*i/N)}
@@ -64,7 +65,9 @@
           let isPeak=true;for(let j=Math.max(0,i-r);j<=Math.min(F-1,i+r);j++)if(novelty[j]>v||(novelty[j]===v&&j<i)){isPeak=false;break}
           if(!isPeak)continue;
           let lo=0,loud=0;for(let j=Math.max(0,i-2);j<=Math.min(F-1,i+3);j++){lo=Math.max(lo,low[j]);loud=Math.max(loud,rms[j])}
-          const p={t:i/fps,amp:Math.max(.001,aNovel[i]),strength:v,rms:rms[i],low:lo,loud};
+          // place the peak between the 10 ms frames; the constant removes the detector's own lead
+          const l=novelty[i-1]||0,n=novelty[i+1]||0,bend=l-2*v+n,shift=bend<0?clamp(.5*(l-n)/bend,-.5,.5):0;
+          const p={t:Math.max(0,(i+shift)/fps+LEAD),amp:Math.max(.001,aNovel[i]),strength:v,rms:rms[i],low:lo,loud};
           // Avoid duplicate spectral transients within one acoustic attack.
           const lastp=peaks[peaks.length-1];if(lastp&&p.t-lastp.t<.065){if(p.strength>lastp.strength)peaks[peaks.length-1]=p}else peaks.push(p);
         }
@@ -172,10 +175,10 @@
     const m=notate(again,bpm/first.group,first.unit==='dq'?1:0);
     return {...m,group:first.group,phase:start+again.phase*first.group,meterConfidence:round(Math.min(m.meterConfidence,.98))};
   }
-  /* 6/8 counted in quarters looks like 3/4 at 1.5 times the speed: same bar, same first
+  /* 6/8 counted in quarters looks like 3/4 (12/8 like 6/4) at 1.5 times the speed: same bar, same first
      beat. The second felt beat of 6/8 then falls between beats 2 and 3, and is louder. */
   function isHemiola(times,peaks,m){
-    if(m.meter!=='3/4'||m.group>1||times.length<9)return false;
+    if(!['3/4','6/4'].includes(m.meter)||m.group>1||times.length<9)return false;
     const list=peaks.map(p=>p.w==null?{...p,w:p.amp}:p),at=t=>{const p=nearPeak(list,t,.05);return p?p.strength+p.loud*loudScale:0};
     const loudScale=mean(peaks.map(p=>p.strength))/(mean(peaks.map(p=>p.loud))||1);let mid=0,rest=0,c=0,hits=0;
     for(let i=m.phase;i+3<times.length;i+=3){const x=at((times[i+1]+times[i+2])/2);mid+=x;rest+=(at(times[i+1])+at(times[i+2]))/2;if(x)hits++;c++}
@@ -371,7 +374,10 @@
         const own=times.slice(m.from,m.to).filter((_,j)=>mod(m.from+j-m.down,m.group)===0);
         // exact average speed from the tracked beats, unless the tempo drifts
         let bpm=s.bpm/m.group;const span=own.at(-1)-own[0],exact=60*(own.length-1)/span;if(own.length>=8&&Math.abs(exact/bpm-1)<.02)bpm=exact;
-        sections.push(normalizeSection({...s,...m,start,bpm,anchor:times[m.down]},end));beats.push(...own)});
+        // in a steady section every beat helps to place the first one
+        let anchor=times[m.down];const j0=own.indexOf(anchor),each=60/bpm,off=own.map((x,j)=>x-(j-j0)*each-anchor);
+        if(j0>=0&&own.length>=8&&off.every(x=>Math.abs(x)<.05))anchor+=mean(off);
+        sections.push(normalizeSection({...s,...m,start,bpm,anchor},end));beats.push(...own)});
     }
     // 2/4 against 4/4, or no evidence at all: follow a better supported neighbour at a
     // similar pulse, and keep the confidence low so the page still asks for a check
