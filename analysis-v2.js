@@ -82,7 +82,12 @@
     const still=(a,b)=>{const s=Array.from(rms.subarray(a,b)).sort((x,y)=>x-y),at=q=>s[Math.floor((s.length-1)*q)];return at(.98)<floor||at(.98)<at(.2)*1.8};
     for(let i=0;i<=rms.length;i++){const q=i<rms.length&&rms[i]<limit;if(q&&from<0)from=i;
       if(!q&&from>=0){const skip=Math.min(Math.round(fps*.3),i-from);if((i-from)/fps>=4&&still(from+skip,i-Math.min(5,i-from-skip)))out.push([from/fps,i/fps]);from=-1}}
-    return out;
+    // Louder hiss: the background between the beats goes on alone. It is almost perfectly even; any beat would stand out.
+    const all=Array.from(rms).sort((x,y)=>x-y),under=(all[Math.floor((all.length-1)*.2)]||0)*1.35;
+    if(under>limit)for(let i=0,from=-1;i<=rms.length;i++){const q=i<rms.length&&rms[i]<under;if(q&&from<0)from=i;
+      if(!q&&from>=0){const a=from,b=i;from=-1;if((b-a)/fps<4||out.some(([x,y])=>x<b/fps&&y>a/fps))continue;
+        const s=Array.from(rms.subarray(a+Math.round(fps*.3),b-5)).sort((x,y)=>x-y);if(s[Math.floor((s.length-1)*.995)]<s[Math.floor(s.length*.2)]*1.35)out.push([a/fps,b/fps])}}
+    return out.sort((x,y)=>x[0]-y[0]);
   }
   function peaksIn(features,start,end){
     const p=features.peaks;let lo=0,hi=p.length;while(lo<hi){const m=(lo+hi)>>1;if(p[m].t<start)lo=m+1;else hi=m}
@@ -267,7 +272,9 @@
   function estimate(samples,sampleRate){
     if(!samples||!samples.length||!Number.isFinite(sampleRate)||sampleRate<1000)return empty();
     const scan=makeScanner(samples,sampleRate);scan.step(Infinity);
-    return estimateWindow(scan.finish());
+    const e=estimateWindow(scan.finish());
+    // sounds between the beats nearly as loud as the beats: say that twice the speed fits as well
+    return e.bpm&&e.unit==='q'&&e.bpm*2<=300&&e.offRate>.8&&e.offLoud>e.onLoud*.55?{...e,alt:bpmRound(e.bpm*2)}:e;
   }
 
   function normalizeSection(s,end){
@@ -414,16 +421,16 @@
     const kind=times.map((t,i)=>{if(i+1>=n)return 0;const dt=times[i+1]-t;if(dt<.24||dt>3)return 0;const tol=Math.min(.055,dt*.1),own=nearPeak(ranked,t,.07)?.w||0;
       return nearPeak(ranked,t+dt/3,tol)?.w>own*.045&&nearPeak(ranked,t+2*dt/3,tol)?.w>own*.045&&!(nearPeak(ranked,t+dt/2,tol*.7)?.w>own*.2)?1:0});
     // Best path between "straight" and "triplet" beats: any number of changes, there and back
-    // included. A change costs as much as about four beats of contrary evidence.
+    // included. A change costs as much as about three beats of contrary evidence.
     const edges=[0],sum=[0];for(let i=0;i<n;i++)sum.push(sum[i]+kind[i]);
-    let cost=[0,0];const from=[];
-    for(let i=0;i<n;i++){const step=[0,1].map(k=>cost[k]<=cost[1-k]+9?k:1-k);from.push(step);cost=[0,1].map(k=>cost[step[k]]+(step[k]===k?0:9)+(kind[i]===k?0:2.2))}
+    const SWITCH=6.5;let cost=[0,0];const from=[];
+    for(let i=0;i<n;i++){const step=[0,1].map(k=>cost[k]<=cost[1-k]+SWITCH?k:1-k);from.push(step);cost=[0,1].map(k=>cost[step[k]]+(step[k]===k?0:SWITCH)+(kind[i]===k?0:2.2))}
     for(let i=n-1,k=cost[1]<cost[0]?1:0;i>0;i--){const p=from[i][k];if(p!==k)edges.splice(1,0,i);k=p}
     edges.push(n);
-    // keep a change only between stretches of 8 beats and more that clearly differ
+    // keep a change only between stretches of 8 beats and more that clearly differ, or 6 that leave no doubt
     const share=e=>(sum[edges[e+1]]-sum[edges[e]])/(edges[e+1]-edges[e]);
     for(let again=true;again;){again=false;let worst=0,at=-1;
-      for(let e=1;e<edges.length-1;e++){const short=Math.min(edges[e]-edges[e-1],edges[e+1]-edges[e]),bad=short<8?20-short:Math.abs(share(e-1)-share(e))<=.6?1:0;if(bad>worst){worst=bad;at=e}}
+      for(let e=1;e<edges.length-1;e++){const short=Math.min(edges[e]-edges[e-1],edges[e+1]-edges[e]),diff=Math.abs(share(e-1)-share(e)),bad=short<8&&(short<6||diff<.8)?20-short:diff<=.6?1:0;if(bad>worst){worst=bad;at=e}}
       if(at>0){edges.splice(at,1);again=true}}
     for(let e=1;e<edges.length;e++)split(edges[e-1],edges[e],0);
     const out=[];
@@ -432,7 +439,16 @@
       if(last&&last.meter===m.meter&&last.unit===m.unit){last.to=c.b;continue}
       out.push({from:c.a,to:c.b,down,...m})}
     if(out.length)out.at(-1).to=times.length;
+    for(const o of out)if(o.group===1&&o.meterConfidence>.5&&slips(tab,o)){o.meterConfidence=.5;o.guess=true}
     return out;
+  }
+  /* Does the first beat stay where it is? After a bar or two of another length, everything that follows
+     fits the same meter at another place: too short to name, but a reason not to be sure. */
+  function slips(tab,o){
+    const k=parseInt(o.meter)/(o.unit==='dq'?3:1),end=Math.min(o.to,tab.n),w=4*k;if(!(k>=2)||end-o.from<w*2)return false;
+    const {profile}=cycleCost(tab,k,o.from,o.from+w*2>end-w?o.from+w:o.from+w*2),off=(a,by)=>{let s=0;for(let f=0;f<FEATURES;f++)for(let j=0;j<w;j++)s+=(tab.x[f][a+j]-profile[f][mod(a-o.from+j+by,k)])**2;return s};
+    for(let a=o.from;a+w<=end;a+=k){const here=off(a,0);for(let by=1;by<k;by++)if(off(a,by)<here*.5)return true}
+    return false;
   }
   function buildSections(windows,features,duration,begin=0){
     const tempo=tempoSections(windows,features,duration,begin);
@@ -481,8 +497,10 @@
       if(s.meterConfidence<.12||s.meter==='2/4'&&b.meter==='4/4'&&(s.meterConfidence<.3||s.end-s.start<9)){s.meter=b.meter;s.meterConfidence=round(Math.min(s.meterConfidence,.35));break}}});
     for(let i=1;i<sections.length;i++){const a=sections[i-1],b=sections[i],bar=60/a.bpm*(parseInt(a.meter)/(a.unit==='dq'?3:1)),d=mod(b.anchor-a.anchor+bar/2,bar)-bar/2;
       if(a.meter===b.meter&&a.unit===b.unit&&Math.abs(a.bpm/b.bpm-1)<.015&&(Math.abs(d)<.12||Math.min(a.meterConfidence,b.meterConfidence)<.2)){
+        // the first beat moved and the stretch in between was too short to name: one section, but not a sure one
+        const moved=Math.abs(d)>=.12&&Math.min(b.end-b.start,a.end-a.start)>=bar*1.5||a.guess||b.guess;
         const la=a.end-a.start,lb=b.end-b.start;if(b.meterConfidence>a.meterConfidence)a.anchor=b.anchor;
-        for(const k of ['bpm','confidence','meterConfidence'])a[k]=round((a[k]*la+b[k]*lb)/(la+lb));a.bpm=bpmRound(a.bpm);a.end=b.end;sections.splice(i--,1)}}
+        for(const k of ['bpm','confidence','meterConfidence'])a[k]=round((a[k]*la+b[k]*lb)/(la+lb));a.bpm=bpmRound(a.bpm);a.end=b.end;if(moved){a.guess=true;a.meterConfidence=Math.min(a.meterConfidence,.5)}sections.splice(i--,1)}}
     return {sections,beats:[...new Set(beats)].sort((a,b)=>a-b)};
   }
   function trackBeats(features,sections,windows){

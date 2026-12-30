@@ -1,7 +1,7 @@
 /* node --test tests/analysis-changes.test.cjs   Counterexamples from the first review of PR #5, with change points. */
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
-const {build,P}=require('./rhythm-synth.cjs'),{analyzeTrack}=require(process.env.ANALYSIS?path.resolve(process.env.ANALYSIS):'../analysis-v2.js');
+const {build,P}=require('./rhythm-synth.cjs'),{analyzeTrack,estimate}=require(process.env.ANALYSIS?path.resolve(process.env.ANALYSIS):'../analysis-v2.js');
 const run=async parts=>{const c=build(parts);return {c,r:await analyzeTrack(c.samples,c.sr)}};
 const check=(name,parts,slack=.1)=>test(name,async()=>{const {c,r}=await run(parts),say=JSON.stringify(r.sections.map(s=>[s.start,s.bpm,s.meter]));
   assert.equal(r.sections.length,parts.length,say);r.sections.forEach((s,i)=>{const t=c.truth[i];assert.ok(Math.abs(s.bpm/t.bpm-1)<.01,say);assert.equal(s.meter,t.meter,say);if(i)assert.ok(Math.abs(s.start-t.start)<=slack,say)})});
@@ -41,3 +41,16 @@ test('a long silence is marked, claims nothing and adds no observed beats',async
   const {r}=await run([q(96,8),q(96,10,{silent:1}),q(96,8)]),[a,b,c]=r.sections;assert.equal(r.sections.length,3);
   assert.deepEqual([a.silent,b.silent,c.silent],[undefined,true,undefined]);assert.deepEqual([b.confidence,b.meterConfidence],[0,0]);assert.ok(Math.abs(b.bpm-96)<1&&b.start<21&&Math.abs(c.start-45.15)<.1);
   assert.ok(a.meterConfidence>.55&&c.meterConfidence>.55);assert.ok(!r.beats.some(t=>t>21&&t<45),'beats inside the silence')});
+/* Third review: two bars in another meter must not vanish into a sure answer; hiss is not music; fast music live. */
+for(const opt of [{},{jitter:.008,vary:.12,noise:.008,chords:.05}])for(const [a,b] of [['4/4','12/8'],['12/8','4/4']])test(`${a} with two bars of ${b}${opt.noise?', played by hand':''}`,async()=>{
+  const c=build([P(90,a,4,10),P(90,b,4,2),P(90,a,4,10)],opt),r=await analyzeTrack(c.samples,c.sr),s=r.sections;assert.equal(s.length,3,JSON.stringify(s));
+  assert.deepEqual([s[0].meter,s[2].meter],[a,a]);assert.ok(s[1].meterConfidence<.55,'too short to be sure');for(const i of [1,2])assert.ok(Math.abs(s[i].start-c.truth[i].start)<.75,s[i].start+' '+c.truth[i].start)});
+for(const opt of [{},{jitter:.008,vary:.12,noise:.008,chords:.05}])test('4/4 with two bars of 3/4 is not reported as surely 4/4 all the way'+(opt.noise?', played by hand':''),async()=>{
+  const c=build([P(90,'4/4',4,10),P(90,'3/4',3,2),P(90,'4/4',4,10)],opt),{sections:s}=await analyzeTrack(c.samples,c.sr);assert.ok(s.length>1||s[0].meterConfidence<.55&&s[0].guess,JSON.stringify(s))});
+for(const noise of [.01,.02,.03,.06])test(`25 s of nothing but hiss (${noise}) between music: no beats, no confidence`,async()=>{
+  const c=build([P(96,'4/4',4,10),P(96,'4/4',4,10,{silent:1}),P(96,'4/4',4,10)],{noise}),r=await analyzeTrack(c.samples,c.sr),s=r.sections;assert.deepEqual(s.map(x=>!!x.silent),[false,true,false],JSON.stringify(s));
+  assert.equal(s[1].confidence,0);assert.equal(r.beats.filter(t=>t>25.5&&t<50).length,0);assert.ok(Math.abs(s[2].bpm-96)<1);
+  const full=build([P(96,'4/4',4,30)],{noise}),q=await analyzeTrack(full.samples,full.sr);assert.ok(!q.sections.some(x=>x.silent),'music in the same hiss is still heard')});
+for(const bpm of [190,208,240,300])test(`live window at ${bpm}: the right speed is at least offered`,()=>{const c=build([P(bpm,'4/4',4,Math.ceil(bpm/16))]),e=estimate(c.samples.subarray(0,12*c.sr),c.sr);
+  assert.ok([e.bpm,e.alt].some(x=>x&&Math.abs(x/bpm-1)<.02),JSON.stringify([e.bpm,e.alt]))});
+test('live window at 96 with soft eighths offers no other speed',()=>{const c=build([P(96,'4/4',4,6,{sub:1})]);assert.equal(estimate(c.samples,c.sr).alt,undefined)});

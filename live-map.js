@@ -32,7 +32,7 @@ function record(map,e,{duration=0,run=null}={}){
   const total=Math.max(duration||0,map?.duration||0,e.to),old=(map?.sections||[]).map(s=>({...s}));
   const now=run?{from:run.from,to:Math.max(run.to,e.to)}:{from:Math.max(0,e.from),to:e.to};
   let from=run?Math.max(run.from,Math.min(run.to,e.to)):now.from;
-  const vals={bpm:e.bpm,meter:e.meter,unit:e.unit,anchor:e.anchor,confidence:e.confidence??0,meterConfidence:e.meterConfidence??0,live:true,...(e.guess?{guess:true}:{})};
+  const vals={bpm:e.bpm,meter:e.meter,unit:e.unit,anchor:e.anchor,confidence:e.confidence??0,meterConfidence:e.meterConfidence??0,live:true,...(e.guess?{guess:true}:{}),...(e.alt?{alt:e.alt}:{})};
   const sameSpeed=s=>Math.abs(s.bpm-vals.bpm)<=Math.max(3,vals.bpm*.035);
   // the meter is still a guess here: a meter confirmed earlier for this passage is better
   if(e.guess){const known=old.find(s=>s.live&&!s.guess&&s.start<e.to&&s.end>from+EPS&&sameSpeed(s));if(known){Object.assign(vals,{meter:known.meter,unit:known.unit,anchor:known.anchor,meterConfidence:known.meterConfidence});delete vals.guess}}

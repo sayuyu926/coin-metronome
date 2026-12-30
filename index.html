@@ -522,8 +522,8 @@ $('find').onsubmit=async e=>{e.preventDefault();if(job)return;if(!noEmbed){const
   finally{busy(null)}};
 
 /* audio analysis */
-const crunch=(x,sr,signal)=>new Promise((ok,no)=>{let w,h;const end=(f,v)=>{clearTimeout(h);w?.terminate();signal?.removeEventListener('abort',off);f(v)},off=()=>end(no,new DOMException('已取消','AbortError'));if(signal?.aborted)return off();signal?.addEventListener('abort',off);
-  try{w=new Worker(URL.createObjectURL(new Blob([analyze.toString()+';onmessage=e=>{try{postMessage({r:analyze(e.data[0],e.data[1])})}catch(x){postMessage({e:x.message})}}'])))}catch{try{end(ok,analyze(x,sr))}catch(e){end(no,e)}return}
+const crunch=(x,sr,signal)=>new Promise((ok,no)=>{let w,h,u;const end=(f,v)=>{clearTimeout(h);w?.terminate();if(u)URL.revokeObjectURL(u);signal?.removeEventListener('abort',off);f(v)},off=()=>end(no,new DOMException('已取消','AbortError'));if(signal?.aborted)return off();signal?.addEventListener('abort',off);
+  try{u=URL.createObjectURL(new Blob([analyze.toString()+';onmessage=e=>{try{postMessage({r:analyze(e.data[0],e.data[1])})}catch(x){postMessage({e:x.message})}}']));w=new Worker(u)}catch{try{end(ok,analyze(x,sr))}catch(e){end(no,e)}return}
   h=setTimeout(()=>end(no,Error('timeout')),30000);w.onmessage=e=>e.data.r?end(ok,e.data.r):end(no,Error(e.data.e));w.onerror=()=>end(no,Error('worker'));w.postMessage([x,sr])});
 /* a decoded song takes about 20 MB a minute, so check the length before decoding */
 const MAX_MIN=()=>matchMedia('(pointer:coarse)').matches?20:60;
@@ -778,7 +778,7 @@ const phaseRecordEstimate=(e,bpm,meter,unit,anchor,now,rate,guess)=>{
  const session=phaseLiveSession,context=Y?phaseYContext():session?.context;if(!context)return;
  // only the stretch the microphone / tab really delivered counts as heard
  const to=now-Math.max(0,performance.now()-(e.capturedAt||performance.now()))/1000*rate,from=Math.max(0,to-(e.sampleSeconds||0)*rate);
- const {map,run}=LiveMap.record(phaseLiveMap(context),{bpm,meter,unit,anchor,from,to,guess,confidence:e.confidence,meterConfidence:e.meter===meter?e.meterConfidence||0:0},{duration:Y?context.duration:0,run:session?.run||null});
+ const {map,run}=LiveMap.record(phaseLiveMap(context),{bpm,meter,unit,anchor,from,to,guess,...(e.alt?{alt:Math.round(e.alt/rate)}:{}),confidence:e.alt?Math.min(e.confidence,.5):e.confidence,meterConfidence:e.meter===meter?e.meterConfidence||0:0},{duration:Y?context.duration:0,run:session?.run||null});
  if(!map||!map.sections?.length)return;if(session)session.run=run;
  phasePublishLive(map,context);
 };
@@ -824,7 +824,7 @@ const phaseLiveEstimate=e=>{
    phaseApplySettings({bpm,meter,unit});if(ctx&&ctx.state==='running'){const at=ctx.currentTime-Math.max(0,Number(e.age)||0);alignAt(at)}
  }
  phaseRecordEstimate(e,bpm,meter,unit,anchor,now,rate,!accepted&&!heard);
- phaseUI?.setLive({active:true,starting:false,status:'跟拍中・'+Math.round(bpm)+' BPM・'+meter+(accepted||heard?'':'（拍號待確認）'),muted:phaseLiveMute});
+ phaseUI?.setLive({active:true,starting:false,status:'跟拍中・'+Math.round(bpm)+' BPM・'+(e.alt?'也可能是 '+Math.round(e.alt/rate)+' BPM・':'')+meter+(accepted||heard?'':'（拍號待確認）'),muted:phaseLiveMute});
 };
 const phaseStartLive=source=>{
  if(RhythmLive.active||phaseLiveStarting)return;

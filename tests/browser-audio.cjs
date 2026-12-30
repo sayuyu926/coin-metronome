@@ -1,4 +1,4 @@
-/* End-to-end checks in real Chromium: upload path and smart-follow.   node tests/browser-audio.cjs [upload|errors|live|follow|states|mic|views|i18n|eggs]
+/* End-to-end checks in real Chromium: upload path and smart-follow.   node tests/browser-audio.cjs [upload|errors|live|follow|states|mic|views|i18n|eggs|self]
    Needs playwright; ffmpeg is optional (MP3/M4A). The YouTube player and the shared tab are stand-ins that play
    original synthesized pulses, so this does NOT prove anything about the real YouTube site. */
 'use strict';
@@ -31,7 +31,7 @@ const tab=({pcm,sr,mode})=>{
 (async()=>{
   await new Promise(r=>server.listen(0,r));const URL0='http://localhost:'+server.address().port+'/',browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']}),only=process.argv[2];
   // timing is measured with every other page closed: a dozen animated pages would only measure this machine
-  const pages=[],quiet=()=>Promise.all(pages.map(p=>p.isClosed()||p.context().close())),watch=p=>{p.errors=[];pages.push(p);p.on('pageerror',e=>p.errors.push(e.message));p.on('crash',()=>p.errors.push('page crashed'));return p};
+  const pages=[],quiet=()=>Promise.all(pages.map(p=>p.isClosed()||p.context().close())),watch=p=>{p.errors=[];pages.push(p);p.on('pageerror',e=>p.errors.push(e.message));p.on('crash',()=>p.errors.push('page crashed'));return p},INJECT=process.env.INJECT; // see tests/browser-harness.cjs
   const open=async(live,o={})=>{const c=await browser.newContext({viewport:{width:1280,height:900},...o}),p=watch(await c.newPage());
     await c.route(u=>!u.href.startsWith(URL0)&&/^http/.test(u.href),r=>/youtube\.com/.test(r.request().url())?r.fulfill({contentType:'text/javascript',body:player}):r.abort());
     await p.addInitScript(()=>{if(location.protocol==='http:')localStorage.metro1||(localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'file',recent:[],realt:false,realw:false}))});
@@ -158,6 +158,9 @@ const tab=({pcm,sr,mode})=>{
     try{const x=await b.newContext({permissions:['microphone']}),p=watch(await x.newPage()),e=p.errors;await x.route(u=>!u.href.startsWith(URL0)&&/^http/.test(u.href),r=>r.abort());await p.addInitScript(()=>localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'map',recent:[],realt:false,realw:false}));await p.goto(URL0);await p.waitForTimeout(400);
       await p.click('[data-mode=smart]');await p.click('text=麥克風跟拍');ok('microphone API: tempo and meter',await until(p,async()=>/^100 4\/4/.test(await settings(p)),30000),await settings(p)+' / '+await status(p)+' '+show(await rows(p)));await p.click('text=停止跟拍');ok('microphone released',!await p.evaluate(()=>RhythmLive.active)&&!e.length,e.join())}finally{await b.close()}
   },
+  async self(){ // almost nothing: tests/browser-harness.cjs uses it to prove that a failure is reported
+    if(INJECT==='nochecks')return;const p=await open(),unwatched=await open();if(INJECT==='pageerror')await unwatched.evaluate(()=>{setTimeout(()=>{throw Error('injected')})});
+    if(INJECT==='crash')unwatched.goto('chrome://crash').catch(()=>{});if(INJECT==='throw')throw Error('injected');await p.waitForTimeout(400);ok('page opens',await p.isVisible('#play'))},
   async i18n(){ // four languages: same page, same settings, no text left behind
     const LANGS=['zh-Hant','en','ja','de'],PHONE={viewport:{width:390,height:844},hasTouch:true,isMobile:true},pick=(p,l)=>p.selectOption('#lang',l);
     const left=p=>p.evaluate(()=>{const o=[],H=/\p{Script=Han}/u,skip=e=>!e||e.closest('[translate=no],[data-user],script,style');const w=document.createTreeWalker(document.body,5);for(let n;n=w.nextNode();){if(n.nodeType===3){if(H.test(n.data.replace(/[“„](開始|靜音)[”“]/,''))&&!skip(n.parentElement))o.push(n.data.trim())}else for(const a of ['title','aria-label','placeholder','alt'])if(H.test(n.getAttribute(a)||'')&&!skip(n))o.push(a+': '+n.getAttribute(a))}return o});
