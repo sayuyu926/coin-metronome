@@ -202,9 +202,9 @@
   /* How loud the ordinary beats are, and what sounds halfway between them. */
   function between(grid,p){
     p=p.map(q=>q.w==null?{...q,w:q.amp}:q);
-    const on=[],off=[];let c=0;
-    for(let i=0;i<grid.length-1;i++){const t=grid[i].t,dt=grid[i+1].t-t;on.push(nearPeak(p,t,.06)?.loud||0);const m=nearPeak(p,t+dt/2,Math.min(.05,dt*.1));c++;if(m)off.push(m.loud)}
-    on.sort((a,b)=>a-b);return {onLoud:on[Math.floor(on.length*.25)]||0,offLoud:med(off),offRate:c?off.length/c:0};
+    const on=[],off=[],hit=[],mid=[];let c=0;
+    for(let i=0;i<grid.length-1;i++){const t=grid[i].t,dt=grid[i+1].t-t;const o=nearPeak(p,t,.06);on.push(o?.loud||0);hit.push(o?.strength||0);const m=nearPeak(p,t+dt/2,Math.min(.05,dt*.1));c++;if(m)off.push(m.loud),mid.push(m.strength)}
+    on.sort((a,b)=>a-b);return {onLoud:on[Math.floor(on.length*.25)]||0,offLoud:med(off),edge:med(mid)/(hit.sort((a,b)=>a-b)[Math.floor(hit.length*.25)]||1),offRate:c?off.length/c:0};
   }
   function estimateWindow(features,start=0,end=features.duration){
     const duration=end-start,raw=peaksIn(features,start,end);
@@ -461,6 +461,16 @@
         // in a steady section every beat helps to place the first one
         let anchor=times[m.down];const j0=own.indexOf(anchor),each=60/bpm,off=own.map((x,j)=>x-(j-j0)*each-anchor);
         if(j0>=0&&own.length>=8&&off.every(x=>Math.abs(x)<.05))anchor+=mean(off);
+        // Very fast music is easily read at half speed. With sounds as loud and as sharp as beats in between, a bar
+        // of three to seven of those (or four, where half speed only finds two) decides for the fast one.
+        if(m.unit==='q'&&m.group===1&&s.bpm>=90&&s.bpm<=150&&end-start>=6){
+          const gap=between(own.map(t=>({t})),local);
+          if(gap.offRate>.8&&gap.edge>.7&&gap.offLoud>gap.onLoud*.55){
+            const quick={...s,start,end,bpm:s.bpm*2,anchor:times[m.from]},fine=trackBeats(features,[quick],[]);
+            if(fine.length>=16){const c=bestCycle(beatTable(fine,local,60/quick.bpm),0,fine.length,[2,3,4,5,6,7,8,10,12]),half=parseInt(m.meter);
+              if([3,4,5,7].includes(c.k)&&c.confidence>=.5&&(c.k<2*half||m.meterConfidence<.12)||c.k===4&&half===2&&c.confidence>=.5){
+                const span=fine.at(-1)-fine[0],exact=60*(fine.length-1)/span,bpm=Math.abs(exact/quick.bpm-1)<.02?exact:quick.bpm;
+                sections.push(normalizeSection({...quick,bpm,meter:c.k+'/4',unit:'q',meterConfidence:Math.min(c.confidence,.6),confidence:Math.min(s.confidence,.5),alt:bpm/2,anchor:fine[c.phase]},end));beats.push(...fine);return}}}}
         // sounds between the beats that are nearly as loud as the beats: twice the speed fits as well
         const gap=between(own.map(t=>({t})),local),both=m.unit==='q'&&m.group===1&&bpm*2<=300&&gap.offRate>.8&&gap.offLoud>gap.onLoud*.55;
         sections.push(normalizeSection({...s,...m,start,bpm,anchor,...(both?{alt:bpm*2,confidence:Math.min(s.confidence,.5)}:{})},end));beats.push(...own)});

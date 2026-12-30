@@ -6,7 +6,7 @@ const {chromium}=require('playwright'),http=require('node:http'),fs=require('nod
 const {build,P}=require('./rhythm-synth.cjs'),ROOT=path.resolve(__dirname,'..'),TMP=fs.mkdtempSync(path.join(os.tmpdir(),'metro-'));
 const MIME={'.html':'text/html','.js':'text/javascript','.css':'text/css','.webp':'image/webp','.woff2':'font/woff2'};
 const server=http.createServer((q,s)=>{const f=path.join(ROOT,path.normalize(decodeURIComponent(new URL(q.url,'http://x').pathname)).replace(/\/$/,'/index.html'));if(!f.startsWith(ROOT)||!fs.existsSync(f))return s.writeHead(404).end();s.writeHead(200,{'content-type':MIME[path.extname(f)]||'application/octet-stream'}).end(fs.readFileSync(f))});
-let bad=0;const ok=(name,v,info='')=>{if(!v)bad++;console.log((v?'ok   ':'FAIL ')+name+(info?'  '+info:''))};
+let bad=0,checks=0;const ok=(name,v,info='')=>{checks++;if(!v)bad++;console.log((v?'ok   ':'FAIL ')+name+(info?'  '+info:''))};
 const wav=(name,x,sr)=>{const b=Buffer.alloc(44+x.length*2);b.write('RIFF',0);b.writeUInt32LE(36+x.length*2,4);b.write('WAVEfmt ',8);b.writeUInt32LE(16,16);b.writeUInt16LE(1,20);b.writeUInt16LE(1,22);b.writeUInt32LE(sr,24);b.writeUInt32LE(sr*2,28);b.writeUInt16LE(2,32);b.writeUInt16LE(16,34);b.write('data',36);b.writeUInt32LE(x.length*2,40);for(let i=0;i<x.length;i++)b.writeInt16LE(Math.round(x[i]*32767),44+i*2);const f=path.join(TMP,name);fs.writeFileSync(f,b);return f};
 const TASK=[P(96,'4/4',4,8),P(132,'3/4',3,12),P(84,'6/8',2,12)];
 const player=`window.YT={Player:class{constructor(el,o){this.o=o;this.r=1;this.v=0;this.on=false;const f=document.createElement('iframe');f.id=el;document.getElementById(el).replaceWith(f);this.f=f;window.PL=this;setTimeout(()=>o.events.onReady({}),50)}
@@ -30,7 +30,8 @@ const tab=({pcm,sr,mode})=>{
   navigator.mediaDevices.getDisplayMedia=grab;navigator.mediaDevices.getUserMedia=grab};
 (async()=>{
   await new Promise(r=>server.listen(0,r));const URL0='http://localhost:'+server.address().port+'/',browser=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required']}),only=process.argv[2];
-  const open=async(live,o={})=>{const c=await browser.newContext({viewport:{width:1280,height:900},...o}),p=await c.newPage();p.errors=[];p.on('pageerror',e=>p.errors.push(e.message));
+  const pages=[],watch=p=>{p.errors=[];pages.push(p);p.on('pageerror',e=>p.errors.push(e.message));p.on('crash',()=>p.errors.push('page crashed'));return p};
+  const open=async(live,o={})=>{const c=await browser.newContext({viewport:{width:1280,height:900},...o}),p=watch(await c.newPage());
     await c.route(u=>!u.href.startsWith(URL0)&&/^http/.test(u.href),r=>/youtube\.com/.test(r.request().url())?r.fulfill({contentType:'text/javascript',body:player}):r.abort());
     await p.addInitScript(()=>{localStorage.metro1||(localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'file',recent:[],realt:false,realw:false}))});
     if(live)await p.addInitScript(tab,live);await p.goto(URL0);await p.waitForTimeout(300);return p};
@@ -107,6 +108,7 @@ const tab=({pcm,sr,mode})=>{
         ok('typing survives live updates',await p.inputValue(bpmBox)==='88'&&await p.evaluate(()=>document.activeElement.value==='88'));await p.press(bpmBox,'Tab');await p.waitForTimeout(300);let r=await rows(p);ok('correction applied to the newest timeline',r.filter(x=>x.bpm===88&&/手動修正/.test(x.note)).length===1&&r.at(-1).start>=await p.evaluate(()=>lastMap.sections.at(-1).start)-.1,show(r));
         await p.fill(name,'我的跟拍');await grow(p,2);ok('name survives live updates',await p.inputValue(name)==='我的跟拍');await p.click('button:text-is("儲存到本機")');await grow(p,1);ok('name still there after saving',await p.inputValue(name)==='我的跟拍');await p.click('button:text-is("儲存到本機")');
         const saved=()=>p.$$eval('#rm-saved option',l=>l.filter(o=>o.value).length);ok('saving again updates the same copy',await saved()===1,'copies '+await saved());
+        const sum=()=>p.textContent('.rm-summary'),clean=await sum();await p.focus(bpmBox);await grow(p,1);const held=await sum();await p.locator(bpmBox).blur();await p.waitForTimeout(200);ok('focus and leave without editing: newer data is marked unsaved',!/未儲存/.test(clean+held)&&/未儲存/.test(await sum()),await sum());
         await until(p,async()=>/手動修正的 88/.test(await status(p)),9000);ok('correction leads the main screen',/^88 /.test(await settings(p)),await settings(p)+' / '+await status(p));
         await p.click('text=停止跟拍');await p.click('button:text-is("儲存到本機")');const was=await rows(p);await p.reload();await p.waitForTimeout(400);if(!await p.isVisible('#rm-saved'))await p.click('[data-tab=map]');await p.selectOption('#rm-saved',{index:1});await p.click('.rm-saves button:text-is("載入")');await p.waitForTimeout(200);r=await rows(p);
         ok('saved, page reopened, loaded: same sections and marks',JSON.stringify(r)===JSON.stringify(was)&&r.some(x=>x.bpm===88&&/手動修正/.test(x.note)),r.map(x=>x.bpm+' '+x.note).join(' | '));ok('no page errors',!p.errors.length,p.errors.join())})(),
@@ -130,7 +132,13 @@ const tab=({pcm,sr,mode})=>{
         const same=async()=>[await song(p),show(await rows(p)),await settings(p)].join()===good;
         await p.setInputFiles('#file',junk);await until(p,async()=>/讀不出/.test(await say(p)));ok('unreadable file keeps the previous song',await same(),await song(p));
         await p.evaluate(()=>{RhythmAnalysis.real=RhythmAnalysis.analyzeTrack;RhythmAnalysis.analyzeTrack=async()=>{throw Error('boom')}});const other=wav('other.wav',c.samples,c.sr);await p.setInputFiles('#file',other);await until(p,async()=>/讀不出/.test(await say(p)));ok('analysis failure keeps the previous song',await same(),await song(p));
-        await p.evaluate(()=>RhythmAnalysis.analyzeTrack=RhythmAnalysis.real);await p.setInputFiles('#file',other);ok('and the next file works',await until(p,async()=>(await rows(p)).length===1),show(await rows(p)));ok('no page errors',!p.errors.length,p.errors.join())})()]);
+        await p.evaluate(()=>RhythmAnalysis.analyzeTrack=RhythmAnalysis.real);await p.setInputFiles('#file',other);ok('and the next file works',await until(p,async()=>(await rows(p)).length===1),show(await rows(p)));
+        // the key worker hangs: cancel must not wait for it, and it must be stopped
+        await p.evaluate(()=>{window.killed=0;const W=Worker;window.Worker=class{constructor(u){this.u=u}postMessage(){}terminate(){window.killed++}};window.realWorker=W});const third=wav('third.wav',build([P(108,'4/4',4,10)]).samples,22050),was=[await song(p),show(await rows(p))].join();
+        const reached=p.evaluate(()=>new Promise(r=>{const f=RhythmAnalysis.analyzeTrack;RhythmAnalysis.analyzeTrack=async()=>{RhythmAnalysis.analyzeTrack=f;setTimeout(r,300);return {bpm:108,meter:'4/4',unit:'q',confidence:.9,meterConfidence:.9,anchor:.15,beats:[],sections:[{start:0,end:20,bpm:108,meter:'4/4',unit:'q',anchor:.15,confidence:.9,meterConfidence:.9}]}}}));
+        await p.setInputFiles('#file',third);await reached;ok('key analysis still running',await p.isVisible('.rm-progress button'));await p.click('.rm-progress button');await p.waitForTimeout(150);
+        ok('cancel while the key worker hangs: free at once, worker stopped, previous song kept',await p.isEnabled('#pick')&&!await p.isVisible('.rm-progress button')&&await p.evaluate(()=>killed===1)&&[await song(p),show(await rows(p))].join()===was,await say(p));
+        await p.evaluate(()=>{window.Worker=realWorker});await p.setInputFiles('#file',third);ok('and a new upload works straight away',await until(p,async()=>(await rows(p)).length===1&&Math.abs((await rows(p))[0].bpm-108)<1),show(await rows(p)))})()]);
   },
   async views(){ // what was there before still works, in the basic and the advanced view, desktop and phone size
     const file=wav('views.wav',task.samples,task.sr);
@@ -145,9 +153,13 @@ const tab=({pcm,sr,mode})=>{
   },
   async mic(){ // the browser's own getUserMedia, permission and capture path, fed by Chromium's fake microphone (a WAV file, not a real one)
     const c=build([P(100,'4/4',4,60)],{lead:0}),b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+wav('mic.wav',c.samples,c.sr)+'%noloop']});
-    try{const x=await b.newContext({permissions:['microphone']}),p=await x.newPage(),e=[];p.on('pageerror',v=>e.push(v.message));await x.route(u=>!u.href.startsWith(URL0)&&/^http/.test(u.href),r=>r.abort());await p.addInitScript(()=>localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'map',recent:[],realt:false,realw:false}));await p.goto(URL0);await p.waitForTimeout(400);
+    try{const x=await b.newContext({permissions:['microphone']}),p=watch(await x.newPage()),e=p.errors;await x.route(u=>!u.href.startsWith(URL0)&&/^http/.test(u.href),r=>r.abort());await p.addInitScript(()=>localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'map',recent:[],realt:false,realw:false}));await p.goto(URL0);await p.waitForTimeout(400);
       await p.click('[data-mode=smart]');await p.click('text=麥克風跟拍');ok('microphone API: tempo and meter',await until(p,async()=>/^100 4\/4/.test(await settings(p)),30000),await settings(p)+' / '+await status(p)+' '+show(await rows(p)));await p.click('text=停止跟拍');ok('microphone released',!await p.evaluate(()=>RhythmLive.active)&&!e.length,e.join())}finally{await b.close()}
   }};
-  try{for(const k of Object.keys(T))if(!only||only===k)await T[k]()}finally{await browser.close();server.close();fs.rmSync(TMP,{recursive:true,force:true})}
+  // an unknown name, a group without a single check, or an error on ANY page is a failure
+  if(only&&!Object.hasOwn(T,only)){console.error('unknown group '+only+'; use '+Object.keys(T).join(' | '));bad++}
+  try{for(const k of Object.keys(T))if(!only||only===k){const before=checks;await T[k]();if(checks===before)ok(k+' ran no checks',false)}}catch(e){bad++;console.error(e)}
+  finally{const e=pages.flatMap(p=>p.errors);ok(`no errors on any of ${pages.length} pages`,!e.length&&(pages.length>0||!only||!Object.hasOwn(T,only)),e.join(' | '));await browser.close();server.close();fs.rmSync(TMP,{recursive:true,force:true})}
+  if(!checks)bad++;
   console.log(bad?bad+' failed':'all passed');process.exitCode=bad?1:0;
 })().catch(e=>{console.error(e);process.exit(1)});

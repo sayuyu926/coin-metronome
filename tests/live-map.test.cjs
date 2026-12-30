@@ -34,4 +34,10 @@ test('a correction made while listening goes on with the same music, up to the n
   let x=extend(r.map,r.run,23,240);cover(x.map,240);assert.deepEqual([at(x.map,22).bpm,at(x.map,22).manual,at(x.map,30).unheard],[90,true,true]);assert.deepEqual(x.map.observed,[[0,23]]);
   assert.equal(extend(x.map,null,30,240),null);assert.equal(extend(listen(null,null,100,0,20).map,{from:0,to:20},23,240),null);
   const far=listen(x.map,null,140,40,60).map;x=extend(far,{from:0,to:23},50,240);cover(x.map,240);assert.equal(at(x.map,39).bpm,90);assert.equal(at(x.map,45).bpm,140)});
+test('a correction does not bridge a long stretch without usable estimates',()=>{
+  const {extend}=require('../live-map.js');let r=record(null,est(100,0,15),{});r.map.sections[0]={...r.map.sections[0],bpm:87,manual:true};delete r.map.sections[0].live;
+  let x=extend(r.map,r.run,18,0,6);assert.deepEqual(x.map.observed,[[0,18]]);
+  assert.equal(extend(x.map,x.run,66,0,54),null); // 21-63 s: confidence .2 only
+  const y=record(x.map,est(100,54,66,{confidence:.9}),{run:x.run});cover(y.map,66);
+  assert.deepEqual(y.map.observed,[[0,18],[54,66]]);assert.deepEqual([at(y.map,10).manual,at(y.map,10).bpm],[true,87]);assert.ok(at(y.map,30).unheard&&at(y.map,60).live)});
 test('random listening never breaks the timeline',()=>{let seed=7;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;for(let k=0;k<200;k++){let map=null,run=null,t=0;for(let i=0;i<30;i++){if(r()<.2){t=r()*200;run=null}const from=t;t=Math.min(240,t+8+r()*6);if(t-from<1){t=0;run=null;continue}({map,run}=record(map,est(60+Math.floor(r()*5)*20,Math.max(run?run.from:from,t-12),t,{meter:r()<.5?'4/4':'3/4'}),{duration:240,run}));if(map&&r()<.1){const s=map.sections[Math.floor(r()*map.sections.length)];s.manual=true;delete s.live;delete s.unheard}cover(map,240)}}});
