@@ -178,6 +178,11 @@ const tab=({pcm,sr,mode})=>{
         await p.reload();await p.waitForTimeout(400);ok(n+'remembered after reopening',await p.inputValue('#lang')===l&&await p.evaluate(()=>document.documentElement.lang)===l);
         await pick(p,'zh-Hant');ok(n+'back to the original',/^金幣節拍器/.test(await p.title())&&await p.textContent('h1')==='金幣節拍器'&&await p.textContent('#play')==='開始')}),
       (async()=>{const p=await open(null,{locale:'de-DE'});ok('Traditional Chinese first, whatever the browser speaks',await p.inputValue('#lang')==='zh-Hant'&&await p.textContent('h1')==='金幣節拍器')})(),
+      (async()=>{ // a translated label must not become the stored value
+        const p=await open(),values=()=>p.$$eval('select:not(#lang)',l=>JSON.stringify(l.map(s=>[s.id,[...s.options].map(o=>o.value),s.value]))),first=await values(),same=[],loc=()=>p.evaluate(()=>JSON.parse(localStorage.metro1).loc);
+        await p.evaluate(()=>{const o=document.createElement('option');o.textContent='停止';document.getElementById('where').append(o)});const added=await values();for(const l of LANGS){await pick(p,l);await p.waitForTimeout(60);same.push(await values()===added)}
+        await pick(p,'en');await p.click('[data-tab=look]');await p.check('#realw');await p.selectOption('#where',{label:'Taipei'});await p.waitForTimeout(150);const kept=await loc();await p.reload();await p.waitForTimeout(400);
+        ok('menus keep their values in every language',same.every(Boolean)&&first!==added,same.join());ok('a city chosen in English is stored as before and still selected',kept==='台北'&&await p.inputValue('#where')==='台北'&&await p.$eval('#where',s=>s.selectedOptions[0].textContent)==='Taipei',kept)})(),
       (async()=>{ // names people typed, links and files stay the same in every language; messages follow
         const p=await open();await p.selectOption('#meter','6/8');await p.fill('#bpm','88');await p.press('#bpm','Enter');await p.click('#save');await p.fill('#sname','開始');await p.click('#skeep');await p.click('#sclose');
         await p.click('[data-tab=map]');await p.click('text=載入測試範例');await until(p,async()=>(await rows(p)).length>1);await p.fill('#rm-name','靜音');await p.click('text=儲存到本機');

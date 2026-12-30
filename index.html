@@ -646,7 +646,7 @@ const CITY={台北:[25.04,121.56],新北:[25.01,121.46],基隆:[25.13,121.74],�
 if(!['none','cat','dog'].includes(st.pet))st.pet='cat';
 $('who').innerHTML=CH.map((n,i)=>`<button data-v="${i+1}"><i style="--p:url(assets/chars/${i+1}00.webp)"></i><span>${n}</span></button>`).join('');
 $('place').innerHTML=Object.entries(PL).map(([k,[n,x]])=>`<button data-v="${k}"><i style="--p:url(assets/${k}.webp);--x:${x}"></i><span>${n}</span></button>`).join('');
-$('where').innerHTML='<option value="">選擇地點</option><option value="me">用我現在的位置</option>'+Object.keys(CITY).map(c=>`<option>${c}</option>`).join('');
+$('where').innerHTML='<option value="">選擇地點</option><option value="me">用我現在的位置</option>'+Object.keys(CITY).map(c=>`<option value="${c}">${c}</option>`).join('');
 if(!Object.hasOwn(SceneEggs.LEVELS,st.egg))st.egg='low';
 for(const k of ['who','skin','face','pet','place','time','egg'])$(k).onclick=e=>{const b=e.target.closest('button');if(!b)return;st[k]=k=='who'||k=='skin'?+b.dataset.v:b.dataset.v;draw()};
 $('realt').onchange=e=>{st.realt=e.target.checked;draw()};$('realw').onchange=e=>{st.realw=e.target.checked;draw();weather(1)};$('wxm').onchange=e=>{st.wxm=e.target.value;draw()};
