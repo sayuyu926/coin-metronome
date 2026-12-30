@@ -395,7 +395,9 @@ const yLoad=async(id,pre)=>{$('cands').replaceChildren();try{await audio()}catch
     onError:mine(e=>{const c=e.data;yClose();say(c==101||c==150?'這部影片的主人不允許在其他網站播放，請換一個版本，例如歌詞版或官方音源。':c==100?'找不到這部影片，可能已刪除或設為私人。':'這部影片無法播放，請檢查連結。',1)})}});draw();yBtn()};
 const clearHighlight=()=>{$('cells').querySelectorAll('.on,.group-active').forEach(e=>e.classList.remove('on','group-active'))};
 const halt=()=>{eggs.stop();phaseCursor=null;clearHighlight();cancelHits(true);q=[];last=0;shown=null};
-const pump=()=>{yClock();if(!playing)return;if(!rhythmSafe()){stop();denseMessage();return}if(src)return pumpSong();if(Y)return pumpY();if(next<ctx.currentTime-.2)next=ctx.currentTime+.05;
+// a fresh start on a busy machine: move the whole count along instead of playing beat one late and beat two early
+let justStarted=false;
+const pump=()=>{yClock();if(!playing)return;if(!rhythmSafe()){stop();denseMessage();return}if(src)return pumpSong();if(Y)return pumpY();if(justStarted){justStarted=false;next=Math.max(next,ctx.currentTime+.03)}if(next<ctx.currentTime-.2)next=ctx.currentTime+.05;
   while(next<ctx.currentTime+(document.hidden?1.3:.12)){const d=beatLen();cell%=st.lv.length;const len=60/st.bpm/d;
     if(!sb){const lv=pulseLevel(cell);hit(next,lv);q.push({t:next,cell,len,lv})}else if(pulseLevel(cell))hit(next,.5);
     next+=len/divisions();if(++sb>=divisions()){sb=0;cell=(cell+1)%st.lv.length}}};
@@ -410,14 +412,14 @@ let gaitT='';const frame=ms=>{requestAnimationFrame(frame);const on=playing&&!!c
   paint({on:go,bpm:b,div:beatLen(),lv:st.lv.map((_,i)=>pulseLevel(i)),denom:meterParts(st.meter)[1],groups:st.groups,cell:V.cell,n:V.n,frac:go?Math.min(1,(ctx.currentTime-V.t)/V.len):0,len:V.len,who:st.who,pet:st.pet,skin:st.skin,focus:st.face=='1'||(st.face=='auto'&&b>=160&&go),sub:st.sub,items:st.items,place:st.place,weather:kind(),...sun(),calm:still.matches,egg:go?eggs.now(V.n,Math.min(1,(ctx.currentTime-V.t)/V.len),beatLen()):null},ms)};requestAnimationFrame(frame);
 
 const stop=()=>{if(Y){playing=false;halt();return yBtn()}if(src){pos=here();cut();$('both').textContent='音樂和節拍器一起播';setTimeout(draw)}playing=false;$('play').textContent='開始';halt()};
-const toggle=async()=>{if(!playing&&!rhythmSafe())return denseMessage();if(Y){try{await audio()}catch{}if(!Y?.p?.playVideo)return;return Y.state==1?Y.p.pauseVideo():Y.p.playVideo()}if(playing)return stop();if(song?.map&&!job)return playSong();if(job=='mic'||job=='hear')return;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次開始。',1)}if(playing)return;playing=true;cell=sb=phase=last=bar=0;next=ctx.currentTime+.08;$('play').textContent='停止'};
+const toggle=async()=>{if(!playing&&!rhythmSafe())return denseMessage();if(Y){try{await audio()}catch{}if(!Y?.p?.playVideo)return;return Y.state==1?Y.p.pauseVideo():Y.p.playVideo()}if(playing)return stop();if(song?.map&&!job)return playSong();if(job=='mic'||job=='hear')return;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次開始。',1)}if(playing)return;playing=true;cell=sb=phase=last=bar=0;justStarted=true;next=ctx.currentTime+.08;$('play').textContent='停止'};
 $('both').onclick=()=>src?stop():playSong();
 $('seek').oninput=e=>{const go=!!src;if(go)stop();pos=+e.target.value;tick();$('seek').dataset.go=go||$('seek').dataset.go||''};$('seek').onchange=()=>{if($('seek').dataset.go){$('seek').dataset.go='';playSong()}};
 const nudge=(f,g,y)=>()=>{if(Y){if(Y.anchor==null)return say('請先跟著影片點 4 下。');y();ySync();ySave();return keep()}if(song&&(src||!playing)){f(song);sync()}else if(playing){g();pump()}else say('節拍器開始後才能微調。')};
 $('sh1').onclick=nudge(s=>s.down+=1/mul(),()=>cell=mod(cell-Math.max(1,Math.round(beatLen())),st.lv.length),()=>Y.anchor+=60/st.bpm);$('shh').onclick=nudge(s=>s.down+=.5/mul(),()=>next+=30/st.bpm,()=>Y.anchor+=30/st.bpm);
 $('early').onclick=nudge(s=>s.nudge-=.015,()=>next-=.015,()=>Y.anchor-=.015*Y.rate);$('late').onclick=nudge(s=>s.nudge+=.015,()=>next+=.015,()=>Y.anchor+=.015*Y.rate);
 $('mvol').oninput=e=>{st.mvol=+e.target.value;draw()};$('cvol').oninput=e=>{st.vol=+e.target.value;draw()};$('mix').onchange=e=>{st.mix=e.target.checked;if(ctx)audio();draw()};
-const one=async()=>{if(src||job)return;if(Y){if(!yLive())return say('請先播放影片，聽到第一拍再按。');Y.anchor=yNow();ySync();ySave();yStart();return draw()}if(!playing){await toggle();if(!playing)return}cancelHits();q=[];cell=sb=0;next=ctx.currentTime+.005;pump()};
+const one=async()=>{if(src||job)return;if(Y){if(!yLive())return say('請先播放影片，聽到第一拍再按。');Y.anchor=yNow();ySync();ySave();yStart();return draw()}if(!playing){await toggle();if(!playing)return}cancelHits();q=[];cell=sb=0;justStarted=false;next=ctx.currentTime+.005;pump()};
 $('one').onpointerdown=one;$('one').onkeydown=e=>{if(!e.repeat&&/Enter|Space/.test(e.code)){e.preventDefault();one()}};
 $('play').onclick=toggle;$('stage').onclick=toggle;
 addEventListener('keydown',e=>{if(e.code=='Space'&&!/INPUT|SELECT|BUTTON|A$/.test(e.target.tagName)){e.preventDefault();toggle()}});
@@ -465,7 +467,7 @@ for(const b of document.querySelectorAll('.steps button')){
 const lag=()=>ctx.outputLatency||ctx.baseLatency||0;
 const mod=(a,b)=>((a%b)+b)%b;
 const alignAt=t=>{if(Y){if(Y.t0==null)return;Y.anchor=(t-Y.t0)*Y.rate;ySync();ySave();yStart();return}const len=60/st.bpm/beatLen();t-=lag();if(!playing){playing=true;phase=last=bar=0;$('play').textContent='停止';}
-  const n=Math.ceil((ctx.currentTime+.03-t)/len);cancelHits();q=[];sb=0;cell=mod(n,st.lv.length);next=t+n*len;pump()};
+  const n=Math.ceil((ctx.currentTime+.03-t)/len);cancelHits();q=[];sb=0;cell=mod(n,st.lv.length);justStarted=false;next=t+n*len;pump()};
 const fitBpm=b=>{b/=rt();for(const m of res?.bpm?[1,2,.5]:[])if(Math.abs(b/(st.bpm*m)-1)<.06)return lim(st.bpm*m);return lim(res?.bpm?b:Math.round(b))};
 let taps=[],g0=null;const tap=async ts=>{if(src||job)return;if(Y&&!yLive())return say('請先播放影片，再跟著點。');try{await audio()}catch{return}if(taps.length&&ts-taps.at(-1)>Math.max(4000,60000/st.bpm*1.7))taps=[];if(!taps.length){g0=Y&&Y.anchor!=null?{a:Y.anchor,b:st.bpm}:null;if(playing)stop()}taps.push(ts);const n=taps.length;$('tap').textContent=n<4?`再點 ${4-n} 下`:'已跟上，可繼續點';clearTimeout(tap.h);tap.h=setTimeout(()=>{taps=[];$('tap').textContent='跟著點 4 下'},Math.max(4100,60000/st.bpm*1.7+100));
   if(n<4)return;const a=taps.slice(-16),k0=n-a.length,mx=(a.length-1)/2,my=a.reduce((p,v)=>p+v,0)/a.length;let u=0,v=0;a.forEach((y,x)=>{u+=(x-mx)*(y-my);v+=(x-mx)**2});
