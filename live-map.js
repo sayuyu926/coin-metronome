@@ -78,7 +78,8 @@ function decide(session,e,current,known){
 }
 /* The user corrected the passage that is playing right now: as long as the music goes on
    unchanged, the correction goes on with it. Returns null when there is nothing to extend. */
-function extend(map,run,to,duration=0){
+function extend(map,run,to,duration=0,from=null){
+  if(run&&from!=null&&from>run.to+.5)return null; // nobody listened in between
   const i=run?map.sections.findIndex(s=>s.manual&&Math.abs(s.end-run.to)<.3):-1;if(i<0||to<=run.to)return null;
   const next=map.sections.slice(i+1).find(s=>!s.unheard),end=Math.min(to,next?next.start:Infinity);if(end<=map.sections[i].end+EPS)return null;
   const total=Math.max(duration||0,map.duration||0,end),now={from:run.from,to:end};

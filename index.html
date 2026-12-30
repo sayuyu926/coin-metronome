@@ -518,7 +518,9 @@ $('find').onsubmit=async e=>{e.preventDefault();if(job)return;if(!noEmbed){const
   finally{busy(null)}};
 
 /* audio analysis */
-const crunch=(x,sr)=>new Promise((ok,no)=>{let w;try{w=new Worker(URL.createObjectURL(new Blob([analyze.toString()+';onmessage=e=>{try{postMessage({r:analyze(e.data[0],e.data[1])})}catch(x){postMessage({e:x.message})}}'])))}catch{try{ok(analyze(x,sr))}catch(e){no(e)}return}w.onmessage=e=>{w.terminate();e.data.r?ok(e.data.r):no(Error(e.data.e))};w.onerror=()=>{w.terminate();no(Error('worker'))};w.postMessage([x,sr])});
+const crunch=(x,sr,signal)=>new Promise((ok,no)=>{let w,h;const end=(f,v)=>{clearTimeout(h);w?.terminate();signal?.removeEventListener('abort',off);f(v)},off=()=>end(no,new DOMException('已取消','AbortError'));if(signal?.aborted)return off();signal?.addEventListener('abort',off);
+  try{w=new Worker(URL.createObjectURL(new Blob([analyze.toString()+';onmessage=e=>{try{postMessage({r:analyze(e.data[0],e.data[1])})}catch(x){postMessage({e:x.message})}}'])))}catch{try{end(ok,analyze(x,sr))}catch(e){end(no,e)}return}
+  h=setTimeout(()=>end(no,Error('timeout')),30000);w.onmessage=e=>e.data.r?end(ok,e.data.r):end(no,Error(e.data.e));w.onerror=()=>end(no,Error('worker'));w.postMessage([x,sr])});
 /* a decoded song takes about 20 MB a minute, so check the length before decoding */
 const MAX_MIN=()=>matchMedia('(pointer:coarse)').matches?20:60;
 const fileMinutes=f=>new Promise(ok=>{const a=document.createElement('audio'),u=URL.createObjectURL(f);let t;const end=v=>{clearTimeout(t);a.onloadedmetadata=a.onerror=null;a.removeAttribute('src');URL.revokeObjectURL(u);ok(v)};t=setTimeout(()=>end(null),4000);a.preload='metadata';a.onloadedmetadata=()=>end(Number.isFinite(a.duration)?a.duration/60:null);a.onerror=()=>end(null);a.src=u});
@@ -802,7 +804,7 @@ const phaseLiveEstimate=e=>{
  // inside a section the user corrected, the correction plays; listening goes on
  let fixed=mine?.find(s=>s.manual&&now>=s.start&&now<s.end);
  const speed=e.bpm/rate,steady=session.speed&&Math.abs(speed/session.speed-1)<.035;session.speed=speed;
- if(!fixed&&steady&&mine){const c=phaseCurrentContext(),to=now-Math.max(0,wall-(e.capturedAt||wall))/1000*rate,g=LiveMap.extend(phaseLiveMap(c),session.run,to,Y?c.duration:0);
+ if(!fixed&&steady&&mine){const c=phaseCurrentContext(),to=now-Math.max(0,wall-(e.capturedAt||wall))/1000*rate,g=LiveMap.extend(phaseLiveMap(c),session.run,to,Y?c.duration:0,Math.max(0,to-(e.sampleSeconds||0)*rate));
    if(g){session.run=g.run;phasePublishLive(g.map,c);fixed=g.map.sections.find(s=>s.manual&&Math.abs(s.end-g.run.to)<.3)}}
  if(fixed){
    phaseApplySettings(fixed);if(!Y){if(ctx?.state==='running'){const [n,d]=meterParts(fixed.meter),bar=60/fixed.bpm*(n/d/UNIT_INFO[fixed.unit][0]);alignAt(ctx.currentTime-mod(now-fixed.anchor,bar))}}
@@ -848,9 +850,9 @@ const phaseAnalyzeDecoded=async(a,name,type='file',known=null,ab=new AbortContro
    const rendered=await orAbort(oc.startRendering(),ab.signal);stopCheck();const samples=rendered.getChannelData(0);
    phaseUI?.setProgress(.05,'正在逐段找出拍點、速度與拍號…');
    const keyLength=Math.min(samples.length,SR*24),keyStart=Math.max(0,Math.floor((samples.length-keyLength)*.35));
-   const keyPromise=keyLength>=SR*6.2?crunch(samples.slice(keyStart,keyStart+keyLength),SR).catch(()=>null):Promise.resolve(null);
+   const keyPromise=keyLength>=SR*6.2?crunch(samples.slice(keyStart,keyStart+keyLength),SR,ab.signal).catch(()=>null):Promise.resolve(null);
    r=await RhythmAnalysis.analyzeTrack(samples,SR,{signal:ab.signal,onProgress:(p,m)=>{if(ab.signal.aborted)return;const progress=typeof p==='number'?p:Number(p?.progress)||0;phaseUI?.setProgress(.05+Math.min(1,Math.max(0,progress))*.9,m||p?.message||'正在分析整首樂曲…')}});stopCheck();
-   const k=await keyPromise;stopCheck();if(k){r.key=k.key;r.keySure=k.keySure}
+   const k=await orAbort(keyPromise,ab.signal);stopCheck();if(k){r.key=k.key;r.keySure=k.keySure}
   }
   stopCheck();r.duration=a.duration;
   const map=RhythmTimeline.normalize(r,{...snapSettings(),duration:a.duration}),first=map.sections[0];

@@ -61,6 +61,10 @@ const CASES={
   'same speed 4/4 > 12/8 84':[[P(84,'4/4',4,10),P(84,'12/8',4,10)]],
   'same speed 12/8 > 4/4 76':[[P(76,'12/8',4,8),P(76,'4/4',4,8,{sub:1})]],
   'same speed 6/8 > 12/8 76':[[P(76,'6/8',2,16),P(76,'12/8',4,8)]],
+  'compound double 6/8 88 > 176':[[P(88,'6/8',2,18),P(176,'6/8',2,36)]],
+  'compound half 6/8 176 > 88':[[P(176,'6/8',2,36),P(88,'6/8',2,18)]],
+  'there and back 4/4 > 12/8 > 4/4 96':[[P(96,'4/4',4,10),P(96,'12/8',4,10),P(96,'4/4',4,10)]],
+  'there and back 12/8 > 4/4 > 12/8 84':[[P(84,'12/8',4,10),P(84,'4/4',4,10),P(84,'12/8',4,10)]],
   'steady 4/4 208':[[P(208,'4/4',4,24)],{octave:1}],
   'chorus with loud eighths 90':[[P(90,'4/4',4,8),P(90,'4/4',4,10,{sub:1,subGain:.42}),P(90,'4/4',4,8)],{whole:1}],
   'gradual 90 to 130':[[P(90,'4/4',4,18,{to:130})]],
@@ -89,5 +93,14 @@ function changes(seed){
   const x=build(list.map(([bpm,meter,n])=>P(bpm,meter,n,bars(bpm,n),{sub:kind==='straight'&&!meter.endsWith('/8')&&r()<.5?1:0})),{seed:seed+1,jitter:r()*.01,vary:r()*.15,noise:r()*.01,chords:r()<.5?.03+r()*.05:0});
   x.known=true;x.label=kind+': '+list.map(l=>l[0]+' '+l[1]).join(' > ');return x;
 }
+/* There and back again, and double / half speed in compound meters. */
+function returns(seed){
+  const r=rng(seed*4409+71);for(let i=0;i<5;i++)r();const pick=a=>a[Math.floor(r()*a.length)],bars=(bpm,n)=>Math.ceil((20+r()*6)*bpm/60/n);
+  const kind=pick(['compound double','compound half','compound back','aba','bab','meter back']),q=[['4/4',4],['3/4',3]],c=[['6/8',2],['12/8',4],['9/8',3]];let list;
+  if(kind.startsWith('compound')){const b=Math.round(58+r()*32),m=pick(c),s=[b,...m],f=[b*2,...m];list=kind.endsWith('double')?[s,f]:kind.endsWith('half')?[f,s]:[s,f,s]}
+  else{const b=Math.round(70+r()*(kind==='meter back'?60:35)),x=[b,...pick(q)],y=[b,...(kind==='meter back'?q.find(m=>m[0]!==x[1]):pick(c))];list=kind==='bab'?[y,x,y]:[x,y,x]}
+  const x=build(list.map(([bpm,meter,n])=>P(bpm,meter,n,bars(bpm,n))),{seed:seed+1,jitter:r()*.01,vary:r()*.15,noise:r()*.01,chords:r()<.5?.03+r()*.05:0});
+  x.known=true;x.label=kind+': '+list.map(l=>l[0]+' '+l[1]).join(' > ');return x;
+}
 const make=(name,seed)=>{const [parts,o={}]=CASES[name],b=build(parts,seed?{...o,seed}:o);if(o.gain)for(let i=0;i<b.samples.length;i++)b.samples[i]*=o.gain;b.known=o.expect!==null;b.gradual=parts.some(p=>p.to);b.octave=!!o.octave;if(o.whole){const T=b.truth;b.truth=[{...T[0],end:T.at(-1).end,beats:T.flatMap(t=>t.beats)}]}return b};
-module.exports={random,changes,CASES,make,build,P,SR};
+module.exports={random,changes,returns,CASES,make,build,P,SR};

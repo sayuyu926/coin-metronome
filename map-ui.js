@@ -48,7 +48,7 @@ function normalizeMap(raw,c={}){
   const a=valueNum(s.anchor);
   const confidence=validNum(s.confidence)?clamp(s.confidence,0,1):null;
   const meterConfidence=validNum(s.meterConfidence)?clamp(s.meterConfidence,0,1):null;
-  return {start,end:validNum(s.end)?valueNum(s.end):d,bpm:round(valueNum(s.bpm)),meter:s.meter,unit:s.meter==='free'?'q':s.unit,anchor:Number.isFinite(a)&&a>=-10&&a<=d+1?a:start,confidence,meterConfidence,...(s.manual?{manual:true}:s.unheard?{unheard:true}:s.silent?{silent:true}:s.live?{live:true,...(s.guess?{guess:true}:{})}:{}),...(Array.isArray(s.beats)||ArrayBuffer.isView(s.beats)?{beats:timesOf(s.beats,d)}:{})};
+  return {start,end:validNum(s.end)?valueNum(s.end):d,bpm:round(valueNum(s.bpm)),meter:s.meter,unit:s.meter==='free'?'q':s.unit,anchor:Number.isFinite(a)&&a>=-10&&a<=d+1?a:start,confidence,meterConfidence,...(s.manual?{manual:true}:s.unheard?{unheard:true}:s.silent?{silent:true}:{...(s.live?{live:true}:{}),...(s.guess?{guess:true}:{}),...(bpmOK(s.alt)?{alt:round(valueNum(s.alt))}:{})}),...(Array.isArray(s.beats)||ArrayBuffer.isView(s.beats)?{beats:timesOf(s.beats,d)}:{})};
  }).sort((a,b)=>a.start-b.start);
  // Cover the initial silence without losing the detected first downbeat anchor.
  if(sections[0].start>0)sections[0].start=0;
@@ -211,10 +211,12 @@ function mount(options={}){
  /* An edit was made on the rows as shown; carry it to the newest map. Returns the row there. */
  function catchUp(i){
   if(!waiting||!map?.sections[i])return i;
-  const s=map.sections[i],mid=i?s.start+Math.min(.5,(s.end-s.start)/2):0;map=waiting;waiting=null;
+  const s=map.sections[i],mid=i?s.start+Math.min(.5,(s.end-s.start)/2):0;flush();
   let j=map.sections.length-1;while(j>0&&map.sections[j].start>mid)j--;return j;
  }
- list.addEventListener('focusout',()=>setTimeout(()=>{if(waiting&&!editing()){map=waiting;waiting=null;render()}}));
+ // show the newest map; a saved copy no longer matches it
+ const flush=()=>{if(!waiting)return false;map=waiting;waiting=null;if(currentSaveId)dirty=true;return true};
+ list.addEventListener('focusout',()=>setTimeout(()=>{if(!editing()&&flush())render()}));
  function setMap(raw,c=context,opts={}){
   try{
    const next=raw?normalizeMap(raw,c):null;
@@ -262,7 +264,7 @@ function mount(options={}){
   setPosition(sec);options.onSeek?.(sec);
  }
  function markManual(s){
-  s.manual=true;s.confidence=null;s.meterConfidence=null;delete s.beats;for(const k of ['live','unheard','silent','guess'])delete s[k];
+  s.manual=true;s.confidence=null;s.meterConfidence=null;delete s.beats;for(const k of ['live','unheard','silent','guess','alt'])delete s[k];
  }
  function recalc(){
   if(!map)return;
@@ -309,7 +311,7 @@ function mount(options={}){
   render();notifyChange();showStatus('段落已合併至前一段。');
  }
  function splitAtPlayhead(){
-  if(waiting){map=waiting;waiting=null}
+  flush();
   const p=round(readPosition());
   if(!map){
    let settings={};try{settings=options.getSettings?.()||{}}catch{}
@@ -342,7 +344,7 @@ function mount(options={}){
    row.classList.toggle('rm-active',activeIndex()===i);
    const hdr=text('div',undefined,'rm-seg-head');
    const title=text('div',undefined,'rm-seg-head-label');title.append(text('b',(i+1)+'. '+fmt(s.start,true)+'–'+fmt(s.end,true)));
-   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':s.silent?'沒有聲音，沿用前段速度':'速度信心 '+confidenceText(s.confidence)+(s.guess?'・拍號待確認':s.meterConfidence!=null&&!s.unheard&&!s.silent?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
+   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':s.silent?'聽不到拍點，沿用鄰近速度':'速度信心 '+confidenceText(s.confidence)+(s.alt?'・也可能是 '+s.alt+' BPM':'')+(s.guess?'・拍號待確認':s.meterConfidence!=null&&!s.unheard&&!s.silent?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
    const go=button('跳至','',()=>seek(s.start));
    const rem=button('合併','',()=>removeSegment(i));rem.disabled=i===0||count===1;rem.title='移除此段，併入前一段';
    hdr.append(title,go,rem);row.append(hdr);
@@ -397,7 +399,7 @@ function mount(options={}){
  function writeSaved(arr){try{global.localStorage.setItem(STORE,JSON.stringify(arr));return true}catch(e){showStatus('本機儲存空間不足或不可用，請改用匯出 JSON 備份。',true);return false}}
  function getName(){return (saveName.value.trim()||context.name||'未命名時間軸').slice(0,100)}
  function saveLocal(){
-  if(waiting){map=waiting;waiting=null}
+  flush();
   if(!map)return;
   const name=getName();
   const prior=savedCache.find(x=>x.id===currentSaveId);
