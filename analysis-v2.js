@@ -427,11 +427,13 @@
     for(let i=0;i<n;i++){const step=[0,1].map(k=>cost[k]<=cost[1-k]+SWITCH?k:1-k);from.push(step);cost=[0,1].map(k=>cost[step[k]]+(step[k]===k?0:SWITCH)+(kind[i]===k?0:2.2))}
     for(let i=n-1,k=cost[1]<cost[0]?1:0;i>0;i--){const p=from[i][k];if(p!==k)edges.splice(1,0,i);k=p}
     edges.push(n);
-    // keep a change only between stretches of 10 beats and more that clearly differ, or 6 that leave no doubt;
-    // at high speed the thirds lie so close together that chance finds them for a few seconds: ask for 4 s
+    // keep a change only between stretches of 10 beats and more that clearly differ, or 6 that leave no doubt:
+    // played triplets are clearly heard on one side and missing on the other. Noise finds thirds too, but faint ones.
+    const third=times.map((t,i)=>{if(i+1>=n)return 0;const dt=times[i+1]-t,tol=Math.min(.055,dt*.1),own=nearPeak(ranked,t,.07)?.w;return own?Math.min(nearPeak(ranked,t+dt/3,tol)?.w||0,nearPeak(ranked,t+2*dt/3,tol)?.w||0)/own:0});
+    const heard=e=>med(third.slice(edges[e],edges[e+1])),plain=e=>{const a=heard(e-1),b=heard(e);return Math.max(a,b)>.18&&Math.min(a,b)<Math.max(a,b)*.35};
     const share=e=>(sum[edges[e+1]]-sum[edges[e]])/(edges[e+1]-edges[e]);
     for(let again=true;again;){again=false;let worst=0,at=-1;
-      for(let e=1;e<edges.length-1;e++){const short=Math.min(edges[e]-edges[e-1],edges[e+1]-edges[e]),brief=short<10&&short*period<3.9,diff=Math.abs(share(e-1)-share(e)),bad=brief||short<6||short<10&&diff<.8?20-short:diff<=.6?1:0;if(bad>worst){worst=bad;at=e}}
+      for(let e=1;e<edges.length-1;e++){const short=Math.min(edges[e]-edges[e-1],edges[e+1]-edges[e]),bad=short<6||short<10&&!plain(e)?20-short:Math.abs(share(e-1)-share(e))<=.6?1:0;if(bad>worst){worst=bad;at=e}}
       if(at>0){edges.splice(at,1);again=true}}
     for(let e=1;e<edges.length;e++)split(edges[e-1],edges[e],0);
     const out=[];
@@ -471,7 +473,9 @@
         if(m.unit==='q'&&m.meterConfidence<.3&&s.bpm<=110&&end-start>=6){
           const quick={...s,start,end,bpm:s.bpm*2,anchor:times[m.from]},fine=trackBeats(features,[quick],[]);
           if(fine.length>=12&&tripletShare(fine,local)>.5){const p=meterSections(quick,fine,local);
-            if(p.length===1&&p[0].unit==='dq'&&p[0].group===1&&p[0].meterConfidence>=.3){sections.push(normalizeSection({...quick,...p[0],anchor:fine[p[0].down]},end));beats.push(...fine);return}}}
+            const most=p.reduce((x,y)=>y.to-y.from>x.to-x.from?y:x);
+            if(most.unit==='dq'&&most.meterConfidence>=.3&&p.every(x=>x.group===1)&&p.reduce((c,x)=>c+(x.unit==='dq'?x.to-x.from:0),0)>fine.length*.6){
+              p.forEach((x,j)=>sections.push(normalizeSection({...quick,...x,start:j?fine[x.from]:start,anchor:fine[x.down]},j<p.length-1?fine[p[j+1].from]:end)));beats.push(...fine);return}}}
         const own=times.slice(m.from,m.to).filter((_,j)=>mod(m.from+j-m.down,m.group)===0);
         // exact average speed from the tracked beats, unless the tempo drifts
         let bpm=s.bpm/m.group;const span=own.at(-1)-own[0],exact=60*(own.length-1)/span;if(own.length>=8&&Math.abs(exact/bpm-1)<.02)bpm=exact;

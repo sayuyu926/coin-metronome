@@ -1,7 +1,7 @@
 /* node --test tests/analysis-changes.test.cjs   Counterexamples from the first review of PR #5, with change points. */
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
-const {build,P}=require('./rhythm-synth.cjs'),{analyzeTrack,estimate}=require(process.env.ANALYSIS?path.resolve(process.env.ANALYSIS):'../analysis-v2.js');
+const {build,P,random,changes}=require('./rhythm-synth.cjs'),{analyzeTrack,estimate}=require(process.env.ANALYSIS?path.resolve(process.env.ANALYSIS):'../analysis-v2.js');
 const run=async parts=>{const c=build(parts);return {c,r:await analyzeTrack(c.samples,c.sr)}};
 const check=(name,parts,slack=.1)=>test(name,async()=>{const {c,r}=await run(parts),say=JSON.stringify(r.sections.map(s=>[s.start,s.bpm,s.meter]));
   assert.equal(r.sections.length,parts.length,say);r.sections.forEach((s,i)=>{const t=c.truth[i];assert.ok(Math.abs(s.bpm/t.bpm-1)<.01,say);assert.equal(s.meter,t.meter,say);if(i)assert.ok(Math.abs(s.start-t.start)<=slack,say)})});
@@ -53,4 +53,8 @@ for(const noise of [.01,.02,.03,.06])test(`25 s of nothing but hiss (${noise}) b
   const full=build([P(96,'4/4',4,30)],{noise}),q=await analyzeTrack(full.samples,full.sr);assert.ok(!q.sections.some(x=>x.silent),'music in the same hiss is still heard')});
 for(const bpm of [190,208,240,300])test(`live window at ${bpm}: the right speed is at least offered`,()=>{const c=build([P(bpm,'4/4',4,Math.ceil(bpm/16))]),e=estimate(c.samples.subarray(0,12*c.sr),c.sr);
   assert.ok([e.bpm,e.alt].some(x=>x&&Math.abs(x/bpm-1)<.02),JSON.stringify([e.bpm,e.alt]))});
+/* Codex review of da69abf: the evidence decides, not the number of seconds. */
+for(const bpm of [130,140,160,180])for(const [a,b] of [['4/4','12/8'],['12/8','4/4']])test(`${bpm} BPM: ${a} with two bars of ${b}`,async()=>{const c=build([P(bpm,a,4,10),P(bpm,b,4,2),P(bpm,a,4,10)]),{sections:s}=await analyzeTrack(c.samples,c.sr),say=JSON.stringify(s);
+  assert.equal(s.length,3,say);assert.deepEqual([s[0].meter,s[2].meter],[a,a],say);assert.ok(s.every(x=>Math.abs(x.bpm/bpm-1)<.01),say);for(const i of [1,2])assert.ok(Math.abs(s[i].start-c.truth[i].start)<.1,say)});
+for(const [name,x] of [['random 5090',random(5090)],['changes 7142',changes(7142)]])test('noise at high speed is not a change of meter: '+name,async()=>assert.equal((await analyzeTrack(x.samples,x.sr)).sections.length,x.truth.length));
 test('live window at 96 with soft eighths offers no other speed',()=>{const c=build([P(96,'4/4',4,6,{sub:1})]);assert.equal(estimate(c.samples,c.sr).alt,undefined)});
