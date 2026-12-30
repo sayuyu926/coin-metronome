@@ -48,14 +48,14 @@ function normalizeMap(raw,c={}){
   const a=valueNum(s.anchor);
   const confidence=validNum(s.confidence)?clamp(s.confidence,0,1):null;
   const meterConfidence=validNum(s.meterConfidence)?clamp(s.meterConfidence,0,1):null;
-  return {start,end:validNum(s.end)?valueNum(s.end):d,bpm:round(valueNum(s.bpm)),meter:s.meter,unit:s.meter==='free'?'q':s.unit,anchor:Number.isFinite(a)&&a>=-10&&a<=d+1?a:start,confidence,meterConfidence,...(s.manual?{manual:true}:s.unheard?{unheard:true}:s.live?{live:true}:{}),...(Array.isArray(s.beats)||ArrayBuffer.isView(s.beats)?{beats:timesOf(s.beats,d)}:{})};
+  return {start,end:validNum(s.end)?valueNum(s.end):d,bpm:round(valueNum(s.bpm)),meter:s.meter,unit:s.meter==='free'?'q':s.unit,anchor:Number.isFinite(a)&&a>=-10&&a<=d+1?a:start,confidence,meterConfidence,...(s.manual?{manual:true}:s.unheard?{unheard:true}:s.silent?{silent:true}:s.live?{live:true,...(s.guess?{guess:true}:{})}:{}),...(Array.isArray(s.beats)||ArrayBuffer.isView(s.beats)?{beats:timesOf(s.beats,d)}:{})};
  }).sort((a,b)=>a.start-b.start);
  // Cover the initial silence without losing the detected first downbeat anchor.
  if(sections[0].start>0)sections[0].start=0;
  for(let i=1;i<sections.length;i++)if(sections[i].start-sections[i-1].start<.005)throw Error('段落起點重複，請調整後再試。');
  sections.forEach((s,i)=>{s.end=i+1<sections.length?sections[i+1].start:d});
  const first=sections[0];
- return {duration:d,sections,bpm:bpmOK(raw.bpm)?round(valueNum(raw.bpm)):first.bpm,meter:meterOK(raw.meter)?raw.meter:first.meter,unit:unitOK(raw.unit)?raw.unit:first.unit,...(validNum(raw.key)?{key:valueNum(raw.key)}:{}),confidence:validNum(raw.confidence)?clamp(raw.confidence,0,1):null,meterConfidence:validNum(raw.meterConfidence)?clamp(raw.meterConfidence,0,1):null,anchor:validNum(raw.anchor)?valueNum(raw.anchor):first.anchor,beats:timesOf(raw.beats,d)};
+ return {duration:d,sections,...(raw.live?{live:true}:{}),...(Array.isArray(raw.observed)?{observed:raw.observed.filter(o=>Array.isArray(o)&&validNum(o[0])&&validNum(o[1])&&valueNum(o[1])>valueNum(o[0])).slice(0,MAX_ROWS).map(o=>[clamp(o[0],0,d),clamp(o[1],0,d)])}:{}),bpm:bpmOK(raw.bpm)?round(valueNum(raw.bpm)):first.bpm,meter:meterOK(raw.meter)?raw.meter:first.meter,unit:unitOK(raw.unit)?raw.unit:first.unit,...(validNum(raw.key)?{key:valueNum(raw.key)}:{}),confidence:validNum(raw.confidence)?clamp(raw.confidence,0,1):null,meterConfidence:validNum(raw.meterConfidence)?clamp(raw.meterConfidence,0,1):null,anchor:validNum(raw.anchor)?valueNum(raw.anchor):first.anchor,beats:timesOf(raw.beats,d)};
 }
 const confidenceText=c=>c==null?'未知':c>=.68?'較高':c>=.38?'中等':'需核對';
 function mount(options={}){
@@ -125,7 +125,7 @@ function mount(options={}){
  const clear=button('清除時間軸','',()=>{
   if(!map)return;
   if(!global.confirm('只會清除目前的編輯畫面，不會刪除已儲存的時間軸。確定清除？'))return;
-  map=null;dirty=false;currentSaveId=null;page=0;render();notifyChange();showStatus('已清除目前時間軸。');
+  map=null;waiting=null;dirty=false;currentSaveId=null;page=0;render();notifyChange();showStatus('已清除目前時間軸。');
  });
  splitBar.append(split,clear);timeline.append(splitBar);
  const empty=text('div',undefined,'rm-empty');
@@ -205,9 +205,26 @@ function mount(options={}){
  }
  function setAnalysisStatus(s,error=false){showStatus(typeof s==='string'?s:s?.message||'',error||!!s?.error)}
  function setContext(c={}){context=contextOf(c,map?.duration);if(!dirty)saveName.value=context.name||'';render()}
+ let waiting=null; // newest live map while a field in the list has the focus
+ const sameSource=c=>{const n=contextOf(c);return n.id||context.id?n.id===context.id:n.name===context.name};
+ const editing=()=>list.contains(document.activeElement)&&/^(INPUT|SELECT)$/.test(document.activeElement.tagName);
+ /* An edit was made on the rows as shown; carry it to the newest map. Returns the row there. */
+ function catchUp(i){
+  if(!waiting||!map?.sections[i])return i;
+  const s=map.sections[i],mid=i?s.start+Math.min(.5,(s.end-s.start)/2):0;map=waiting;waiting=null;
+  let j=map.sections.length-1;while(j>0&&map.sections[j].start>mid)j--;return j;
+ }
+ list.addEventListener('focusout',()=>setTimeout(()=>{if(waiting&&!editing()){map=waiting;waiting=null;render()}}));
  function setMap(raw,c=context,opts={}){
   try{
-   map=raw?normalizeMap(raw,c):null;context=contextOf(c,map?.duration);page=0;dirty=false;currentSaveId=null;
+   const next=raw?normalizeMap(raw,c):null;
+   // smart-follow refreshes the same piece every few seconds: whatever is being typed,
+   // the page, the unsaved mark and the saved copy it belongs to all stay as they are
+   if(opts.keep&&next&&map&&sameSource(c)){
+    context=contextOf(c,next.duration);if(editing()){waiting=next;return clone(next)}
+    waiting=null;map=next;if(currentSaveId)dirty=true;page=Math.min(page,Math.max(0,Math.ceil(map.sections.length/PAGE)-1));render();return clone(map);
+   }
+   waiting=null;map=next;context=contextOf(c,map?.duration);page=0;dirty=false;currentSaveId=null;
    saveName.value=context.name||'';render();
    if(opts.notify)notifyChange();
    return clone(map);
@@ -245,7 +262,7 @@ function mount(options={}){
   setPosition(sec);options.onSeek?.(sec);
  }
  function markManual(s){
-  s.manual=true;s.confidence=null;s.meterConfidence=null;delete s.beats;delete s.live;delete s.unheard;
+  s.manual=true;s.confidence=null;s.meterConfidence=null;delete s.beats;for(const k of ['live','unheard','silent','guess'])delete s[k];
  }
  function recalc(){
   if(!map)return;
@@ -255,6 +272,7 @@ function mount(options={}){
   if(first){if(!bpmOK(map.bpm))map.bpm=first.bpm;if(!meterOK(map.meter))map.meter=first.meter;if(!unitOK(map.unit))map.unit=first.unit;if(!validNum(map.anchor))map.anchor=first.anchor}
  }
  function editSegment(i,key,v){
+  i=catchUp(i);
   if(!map||!map.sections[i])return;
   const s=map.sections[i];
   if(key==='start'){
@@ -282,6 +300,7 @@ function mount(options={}){
   render();notifyChange();showStatus('已套用手動修正，可儲存本次時間軸。');
  }
  function removeSegment(i){
+  i=catchUp(i);
   if(!map||map.sections.length<2)return;
   // First segment cannot be removed without leaving a hole. Merge any other into its predecessor.
   if(i===0){showStatus('第一段不可刪除，可直接修改速度與拍號。',true);return}
@@ -290,6 +309,7 @@ function mount(options={}){
   render();notifyChange();showStatus('段落已合併至前一段。');
  }
  function splitAtPlayhead(){
+  if(waiting){map=waiting;waiting=null}
   const p=round(readPosition());
   if(!map){
    let settings={};try{settings=options.getSettings?.()||{}}catch{}
@@ -322,7 +342,7 @@ function mount(options={}){
    row.classList.toggle('rm-active',activeIndex()===i);
    const hdr=text('div',undefined,'rm-seg-head');
    const title=text('div',undefined,'rm-seg-head-label');title.append(text('b',(i+1)+'. '+fmt(s.start,true)+'–'+fmt(s.end,true)));
-   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':'速度信心 '+confidenceText(s.confidence)+(s.meterConfidence!=null&&!s.unheard?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
+   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':s.silent?'沒有聲音，沿用前段速度':'速度信心 '+confidenceText(s.confidence)+(s.guess?'・拍號待確認':s.meterConfidence!=null&&!s.unheard&&!s.silent?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
    const go=button('跳至','',()=>seek(s.start));
    const rem=button('合併','',()=>removeSegment(i));rem.disabled=i===0||count===1;rem.title='移除此段，併入前一段';
    hdr.append(title,go,rem);row.append(hdr);
@@ -377,6 +397,7 @@ function mount(options={}){
  function writeSaved(arr){try{global.localStorage.setItem(STORE,JSON.stringify(arr));return true}catch(e){showStatus('本機儲存空間不足或不可用，請改用匯出 JSON 備份。',true);return false}}
  function getName(){return (saveName.value.trim()||context.name||'未命名時間軸').slice(0,100)}
  function saveLocal(){
+  if(waiting){map=waiting;waiting=null}
   if(!map)return;
   const name=getName();
   const prior=savedCache.find(x=>x.id===currentSaveId);
@@ -392,7 +413,7 @@ function mount(options={}){
   const item=savedCache.find(x=>x.id===saved.value);
   if(!item)return;
   try{
-   const newMap=normalizeMap(item.map,item.context);map=newMap;context=contextOf(item.context,map.duration);
+   const newMap=normalizeMap(item.map,item.context);waiting=null;map=newMap;context=contextOf(item.context,map.duration);
    currentSaveId=item.id;dirty=false;page=0;saveName.value=item.name;render();notifyChange();
    if(MODES.includes(item.mode))setMode(item.mode,{notify:true});
    showStatus('已載入「'+item.name+'」。如需跟原音樂同步，請開啟對應的來源。');
@@ -421,12 +442,12 @@ function mount(options={}){
    const data=JSON.parse(await file.text());
    if(data.format!==FORMAT||data.version!==1)throw Error('不是支援的節拍時間軸 JSON 格式。');
    const imported=normalizeMap(data.map,data.context);
-   map=imported;context=contextOf(data.context,map.duration);currentSaveId=null;dirty=true;page=0;saveName.value=typeof data.name==='string'?data.name.slice(0,100):context.name;
+   waiting=null;map=imported;context=contextOf(data.context,map.duration);currentSaveId=null;dirty=true;page=0;saveName.value=typeof data.name==='string'?data.name.slice(0,100):context.name;
    render();notifyChange();if(MODES.includes(data.mode))setMode(data.mode,{notify:true});
    showStatus('已匯入時間軸。請儲存或載入相符的音樂來源。');
   }catch(e){showStatus('匯入失敗：'+(e.message||'格式錯誤'),true)}
  }
- function reset(){map=null;context=contextOf({});position=0;page=0;dirty=false;currentSaveId=null;saveName.value='';setMode('fixed',{notify:false});setProgress(null);render()}
+ function reset(){map=null;waiting=null;context=contextOf({});position=0;page=0;dirty=false;currentSaveId=null;saveName.value='';setMode('fixed',{notify:false});setProgress(null);render()}
  const controller={setMap,getMap:()=>clone(map),getContext:()=>clone(context),setMode,getMode:()=>mode,setPosition,setProgress,setLive,setAnalysisStatus,setContext,reset};
  host._rhythmMapController=controller;
  setMode('fixed',{notify:false});setLive({active:false,starting:false,muted:true,status:''});updateSaved();render();

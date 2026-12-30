@@ -17,7 +17,7 @@ function build(parts,{jitter=0,noise=0,chords=0,seed=926,lead=.15,vary=0,sr=SR}=
         if(k===0||n===4&&k===2)hit(0,k?.7:.85,62,.05);else hit(0,.55,190,.6);
         if(compound){hit(0,.16,6000,.9);hit(1/3,.13,6000,.9);hit(2/3,.13,6000,.9)}else{hit(0,.16,6000,.9);hit(.5,.13,6000,.9)}}
       else{const a=ACC[n][k];hit(0,.86*a,a===1?155:a>.6?250:480,.25);
-        if(compound){hit(1/3,.2,780,.25);hit(2/3,.2,780,.25)}else if(p.sub)hit(.5,.2,780,.25)}
+        if(compound){hit(1/3,.2,780,.25);hit(2/3,.2,780,.25)}else if(p.sub)hit(.5,p.subGain||.2,780,.25)}
       t+=d}
     truth.push({start,end:t,bpm:p.bpm,to:p.to||p.bpm,meter:p.meter,beatsPerBar:n,beats})}
   const len=Math.ceil((t+.25)*sr),x=new Float32Array(len);
@@ -55,6 +55,14 @@ const CASES={
   'same speed 4/4 > 3/4 100':[[P(100,'4/4',4,8),P(100,'3/4',3,10)]],
   'same speed 3/4 > 4/4 110 human':[[P(110,'3/4',3,12),P(110,'4/4',4,9)],{jitter:.01,vary:.15}],
   'drums 80 4/4 > 120 4/4':[[P(80,'4/4',4,7,{style:'drums'}),P(120,'4/4',4,10,{style:'drums'})]],
+  'double and back 80 > 160 > 80':[[P(80,'4/4',4,8),P(160,'4/4',4,16),P(80,'4/4',4,8)]],
+  'half and back 160 > 80 > 160':[[P(160,'4/4',4,16),P(80,'4/4',4,8),P(160,'4/4',4,16)]],
+  'same speed 2/4 > 4/4 100':[[P(100,'2/4',2,20),P(100,'4/4',4,10)]],
+  'same speed 4/4 > 12/8 84':[[P(84,'4/4',4,10),P(84,'12/8',4,10)]],
+  'same speed 12/8 > 4/4 76':[[P(76,'12/8',4,8),P(76,'4/4',4,8,{sub:1})]],
+  'same speed 6/8 > 12/8 76':[[P(76,'6/8',2,16),P(76,'12/8',4,8)]],
+  'steady 4/4 208':[[P(208,'4/4',4,24)],{octave:1}],
+  'chorus with loud eighths 90':[[P(90,'4/4',4,8),P(90,'4/4',4,10,{sub:1,subGain:.42}),P(90,'4/4',4,8)],{whole:1}],
   'gradual 90 to 130':[[P(90,'4/4',4,18,{to:130})]],
   'flat 96':[[P(96,'4/4',4,12,{style:'flat'})],{expect:null}],
   'flat human 120':[[P(120,'4/4',4,14,{style:'flat'})],{jitter:.012,vary:.18,noise:.01,expect:null}],
@@ -72,5 +80,14 @@ function random(seed){
   const c=build(parts,{seed:seed+1,jitter:r()*.012,vary:r()*.2,noise:r()*.015,chords:r()<.6?.03+r()*.06:0});
   c.known=true;c.label=parts.map(p=>p.bpm+' '+p.meter+(p.style?' 鼓':'')+(p.sub?' +八分':'')).join(' > ');return c;
 }
-const make=(name,seed)=>{const [parts,o={}]=CASES[name],b=build(parts,seed?{...o,seed}:o);if(o.gain)for(let i=0;i<b.samples.length;i++)b.samples[i]*=o.gain;b.known=o.expect!==null;b.gradual=parts.some(p=>p.to);return b};
-module.exports={random,CASES,make,build,P,SR};
+/* Changes that keep a simple relation: double, half, same speed, new subdivision. */
+function changes(seed){
+  const r=rng(seed*6151+29);for(let i=0;i<5;i++)r();const pick=a=>a[Math.floor(r()*a.length)],bars=(bpm,n)=>Math.ceil((20+r()*6)*bpm/60/n);
+  const kind=pick(['double','half','back','meter','triplets','straight']),q=[['4/4',4],['3/4',3]],c=[['6/8',2],['12/8',4],['9/8',3]];let list;
+  if(kind==='double'||kind==='half'||kind==='back'){const slow=Math.round(66+r()*38),m=pick(q),s=[slow,...m],f=[slow*2,...m];list=kind==='double'?[s,f]:kind==='half'?[f,s]:[s,f,s]}
+  else{const b=Math.round(70+r()*(kind==='meter'?60:35));if(kind==='meter'){const a=pick(q);list=[[b,...a],[b,...q.find(x=>x!==a)]]}else{const a=[b,...pick(q)],t=[b,...pick(c)];list=kind==='triplets'?[a,t]:[t,a]}}
+  const x=build(list.map(([bpm,meter,n])=>P(bpm,meter,n,bars(bpm,n),{sub:kind==='straight'&&!meter.endsWith('/8')&&r()<.5?1:0})),{seed:seed+1,jitter:r()*.01,vary:r()*.15,noise:r()*.01,chords:r()<.5?.03+r()*.05:0});
+  x.known=true;x.label=kind+': '+list.map(l=>l[0]+' '+l[1]).join(' > ');return x;
+}
+const make=(name,seed)=>{const [parts,o={}]=CASES[name],b=build(parts,seed?{...o,seed}:o);if(o.gain)for(let i=0;i<b.samples.length;i++)b.samples[i]*=o.gain;b.known=o.expect!==null;b.gradual=parts.some(p=>p.to);b.octave=!!o.octave;if(o.whole){const T=b.truth;b.truth=[{...T[0],end:T.at(-1).end,beats:T.flatMap(t=>t.beats)}]}return b};
+module.exports={random,changes,CASES,make,build,P,SR};

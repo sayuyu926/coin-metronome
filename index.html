@@ -361,7 +361,7 @@ const sync=()=>{if(!src)return;if(song?.map)return phaseSync('file');const p=ctx
 const pumpSong=()=>{if(song?.map)return phasePump('file');const L=st.lv.length;for(let g=0;g<400;g++){const p=clickAt(fine);if(p>song.buf.duration||p+t0>ctx.currentTime+(document.hidden?1.3:.12))return;const t=p+t0,c=Math.floor(fine/divisions()),i=((c%L)+L)%L;
   if(t>=ctx.currentTime-.02&&p>=0){if(fine%divisions()==0){const lv=pulseLevel(i);hit(Math.max(t,ctx.currentTime),lv);q.push({t,cell:i,len:clickAt(fine+divisions())-p,lv})}else if(pulseLevel(i))hit(Math.max(t,ctx.currentTime),.5)}fine++}};
 const cut=()=>{if(src){src.onended=null;try{src.stop()}catch{}src=null}};
-const playSong=async()=>{if(!rhythmSafe())return denseMessage();const s=song;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次。',1)}if(song!=s||src||job=='mic')return;stop();if(!s.map)st.bpm=lim(s.bpm*mul()*UNIT_INFO[sourceUnit()][0]/UNIT_INFO[st.unit][0]);if(pos>s.buf.duration-.3)pos=0;
+const playSong=async()=>{if(!rhythmSafe())return denseMessage();const s=song;try{await audio()}catch{return say('瀏覽器擋住了聲音，請再按一次。',1)}if(song!=s||src||job=='mic')return;if(phaseOutside())phaseStopLive();if(phaseContext?.type==='live'&&s.context)phasePublishMap(s.map,s.context);stop();if(!s.map)st.bpm=lim(s.bpm*mul()*UNIT_INFO[sourceUnit()][0]/UNIT_INFO[st.unit][0]);if(pos>s.buf.duration-.3)pos=0;
   src=ctx.createBufferSource();src.buffer=s.buf;src.connect(mus);const at=ctx.currentTime+.15;t0=at-pos;src.start(at,pos);src.onended=()=>{stop();pos=0;tick()};playing=true;phase=last=bar=0;sync();$('both').textContent='停止';$('play').textContent='停止';draw()};
 const mmss=s=>Math.floor(s/60)+':'+String(Math.floor(s%60)).padStart(2,0);
 const tick=()=>{if(!song)return;$('seek').value=here();$('time2').textContent=mmss(here())+' / '+mmss(song.buf.duration)};setInterval(()=>src&&tick(),250);
@@ -522,10 +522,13 @@ const crunch=(x,sr)=>new Promise((ok,no)=>{let w;try{w=new Worker(URL.createObje
 /* a decoded song takes about 20 MB a minute, so check the length before decoding */
 const MAX_MIN=()=>matchMedia('(pointer:coarse)').matches?20:60;
 const fileMinutes=f=>new Promise(ok=>{const a=document.createElement('audio'),u=URL.createObjectURL(f);let t;const end=v=>{clearTimeout(t);a.onloadedmetadata=a.onerror=null;a.removeAttribute('src');URL.revokeObjectURL(u);ok(v)};t=setTimeout(()=>end(null),4000);a.preload='metadata';a.onloadedmetadata=()=>end(Number.isFinite(a.duration)?a.duration/60:null);a.onerror=()=>end(null);a.src=u});
-const listen=async(buf,name)=>{if(RhythmLive.active||phaseLiveStarting)phaseStopLive();if(playing)stop();const dc=new (window.OfflineAudioContext||webkitOfflineAudioContext)(1,1,44100);openTab('map');phaseUI?.setProgress(.005,'正在解碼整個音檔…');let a;try{a=await dc.decodeAudioData(buf)}catch(e){phaseUI?.setProgress(null,'這個檔案無法讀取，原本的設定沒有改變。');throw e}return phaseAnalyzeDecoded(a,name)};
-const why=x=>({quiet:'聲音太小，聽不出來。請把音樂放大聲一點。',short:'聲音太短，請使用至少 6 秒的清晰音訊。',long:`這個檔案太長了。這台裝置建議在 ${MAX_MIN()} 分鐘以內，請先剪短再試。`}[x?.message]||(x instanceof RangeError?'記憶體不夠，請把音檔剪短，或關掉其他分頁再試。':'')||'這個檔案讀不出聲音，請換成 MP3、WAV 或 M4A。');
+const orAbort=(p,signal)=>new Promise((ok,no)=>{const stop=()=>no(new DOMException('已取消','AbortError'));if(signal.aborted)return stop();signal.addEventListener('abort',stop,{once:true});p.then(ok,no).finally(()=>signal.removeEventListener('abort',stop))});
+/* reading a file needs its size again in memory before decoding even starts */
+const MAX_MB=()=>MAX_MIN()>20?400:150;
+const listen=async(buf,name,ab=new AbortController())=>{if(RhythmLive.active||phaseLiveStarting)phaseStopLive();if(playing)stop();phaseAbort=ab;busy('file',()=>ab.abort());const dc=new (window.OfflineAudioContext||webkitOfflineAudioContext)(1,1,44100);openTab('map');phaseUI?.setProgress(.005,'正在解碼整個音檔…');let a;try{a=await orAbort(Promise.resolve(dc.decodeAudioData(buf)),ab.signal);if(a.duration/60>MAX_MIN())throw Error('long')}catch(e){phaseUI?.setProgress(null);if(phaseAbort===ab)phaseAbort=null;if(ab.signal.aborted){busy(null);say('已取消分析。');return false}throw e}return phaseAnalyzeDecoded(a,name,'file',null,ab)};
+const why=x=>({quiet:'聲音太小，聽不出來。請把音樂放大聲一點。',short:'聲音太短，請使用至少 6 秒的清晰音訊。',long:`這個檔案太長了。這台裝置建議在 ${MAX_MIN()} 分鐘以內，請先剪短再試。`,big:`這個檔案太大了（上限 ${MAX_MB()} MB）。請先轉成 MP3 再試。`,unknown:`無法確認這個檔案有多長，而且檔案不小，先不讀取以免記憶體不足。請轉成 MP3，或剪成 ${MAX_MIN()} 分鐘以內再試。`}[x?.message]||(x instanceof RangeError?'記憶體不夠，請把音檔剪短，或關掉其他分頁再試。':'')||'這個檔案讀不出聲音，請換成 MP3、WAV 或 M4A。');
 $('pick').onclick=()=>$('file').click();
-$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||job)return;busy('file');say('正在分析音檔…');try{if((await fileMinutes(f)||0)>MAX_MIN())throw Error('long');await listen(await f.arrayBuffer(),f.name.replace(/\.\w+$/,''))}catch(x){say(why(x),1)}finally{busy(null)}};
+$('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||job)return;const ab=phaseAbort=new AbortController();busy('file',()=>ab.abort());say('正在分析音檔…');try{if(f.size>MAX_MB()*1048576)throw Error('big');const min=await orAbort(fileMinutes(f),ab.signal);if(min>MAX_MIN())throw Error('long');/* length unknown: allow only what is short even at 64 kbit/s */if(min==null&&f.size>MAX_MIN()*48e4)throw Error('unknown');await listen(await orAbort(f.arrayBuffer(),ab.signal),f.name.replace(/\.\w+$/,''),ab)}catch(x){if(ab.signal.aborted)say('已取消分析。');else say(why(x),1)}finally{if(phaseAbort===ab)phaseAbort=null;busy(null)}};
 $('mic').onclick=async()=>{if(job)return;if(RhythmLive.active||phaseLiveStarting)phaseStopLive();stop();let s;busy('mic');say('正在開啟麥克風…');try{try{if(navigator.audioSession)navigator.audioSession.type='play-and-record'}catch{}
     s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}})}catch(x){busy(null);return say(x?.name=='NotFoundError'?'找不到麥克風。':'麥克風沒有開啟。如果你剛按了允許，請再按一次；手機 App 裡可能不支援，請改用瀏覽器或音檔。',1)}
   try{const rec=new MediaRecorder(s),parts=[];let off=false,n=20;rec.ondataavailable=e=>parts.push(e.data);const done=new Promise(r=>rec.onstop=r);busy('mic',()=>{off=true;if(rec.state!='inactive')rec.stop()});rec.start();
@@ -667,18 +670,20 @@ const phaseContextId=c=>c?.id||((c?.type||c?.source||'manual')+':'+(c?.name||'')
 const phaseMatch=(a,b)=>!!a&&!!b&&phaseContextId(a)===phaseContextId(b);
 const phaseFileContext=(name,duration,type='file')=>({type,source:type,name,duration,id:type+':'+name+':'+Math.round(duration*100)});
 const phaseYContext=()=>Y?{type:'youtube',source:'youtube',name:Y.title||('YouTube '+Y.id),id:'youtube:'+Y.id,duration:Number(Y.p?.getDuration?.())||phaseContext?.duration||0}:null;
-const phasePosition=()=>Y?Number(Y.p?.getCurrentTime?.())||0:song?here():phaseLiveSession?Math.max(0,(performance.now()-phaseLiveSession.origin)/1000):0;
-const phaseCurrentContext=()=>Y?phaseYContext():song?.context||null;
+// following outside music has its own clock and timeline, even when a file is still loaded
+const phaseOutside=()=>!Y&&!!phaseLiveSession;
+const phasePosition=()=>Y?Number(Y.p?.getCurrentTime?.())||0:phaseOutside()?Math.max(0,(performance.now()-phaseLiveSession.origin)/1000):song?here():0;
+const phaseCurrentContext=()=>Y?phaseYContext():phaseOutside()?phaseLiveSession.context:song?.context||null;
 const phaseYTimeline=()=>!!(Y&&phaseMap&&phaseMatch(phaseContext,phaseYContext())&&phaseMode!=='fixed'&&!RhythmLive.active&&!phaseLiveStarting);
 const phaseOwnedMap=()=>song?.map|| (phaseYTimeline()?phaseMap:null);
 const phaseInvalidate=()=>{phasePlan=null;phaseCursor=null;phaseToken='';};
-const phasePublishMap=(map,context,{show=true}={})=>{
+const phasePublishMap=(map,context,{show=true,keep=false}={})=>{
  if(phaseContext&&phaseMap)phaseDrafts.set(phaseContextId(phaseContext),phaseMap);
  const normalized=map?RhythmTimeline.normalize(map,{...snapSettings(),duration:context?.duration}):null;
  phaseContext=context||null;phaseMap=normalized;
  if(normalized&&context)phaseDrafts.set(phaseContextId(context),normalized);
  if(song&&phaseMatch(song.context,context))song.map=normalized;
- if(show&&phaseUI){if(normalized)phaseUI.setMap(normalized,context,{notify:false});else {phaseUI.reset?.();phaseUI.setMode(phaseMode,{notify:false})}phaseUI.setContext?.(context||{type:'manual',source:'manual',name:'尚未載入樂曲',duration:0})}
+ if(show&&phaseUI){if(normalized)phaseUI.setMap(normalized,context,{notify:false,keep});else {phaseUI.reset?.();phaseUI.setMode(phaseMode,{notify:false})}if(!keep)phaseUI.setContext?.(context||{type:'manual',source:'manual',name:'尚未載入樂曲',duration:0})}
  phaseInvalidate();
  if(Y&&phaseYTimeline()){Y.anchor=normalized.sections[0]?.anchor??0;if(yLive()){if(!playing)yStart();else phaseSync('youtube')}}
  if(src&&song?.map)phaseSync('file');
@@ -743,6 +748,7 @@ const phasePump=type=>{
 const phaseSeek=sec=>{
  sec=Math.max(0,Number(sec)||0);
  if(Y){Y.p?.seekTo?.(sec,true);Y.t0=null;Y.s=[];phaseInvalidate();phaseLiveReset();return}
+ if(phaseOutside())return phaseUI?.setAnalysisStatus('正在聆聽外部音樂，無法跳轉。請在播放音樂的地方操作。');
  if(song){const go=!!src;if(go)stop();pos=Math.min(song.buf.duration,sec);tick();phaseInvalidate();if(go)playSong();else if(song.map&&phaseMode!=='fixed'){const g=phaseCompile('file')?.at(pos);if(g)phaseApplySettings(g)}}
  else phaseUI?.setAnalysisStatus('請先載入對應影片或重新選擇音檔，再跳到指定時間。');
 };
@@ -756,17 +762,28 @@ const phaseEdit=(map,context)=>{
 const phaseSetMute=muted=>{phaseLiveMute=!!muted;if(out)out.gain.value=phaseLiveMute?0:(st.vol/100)**2;phaseUI?.setLive({active:RhythmLive.active||phaseLiveStarting,starting:phaseLiveStarting,muted:phaseLiveMute});drawBasicSession()};
 // a seek, pause or speed change starts a fresh stretch of listening
 const phaseLiveReset=()=>{RhythmLive.reset?.();phaseLiveLast=null;if(phaseLiveSession)Object.assign(phaseLiveSession,{run:null,meterCount:0,candidate:null})};
+// sound dropped out: what comes next is a new stretch of listening
+const phaseLiveGap=()=>{phaseLiveLast=null;if(phaseLiveSession)Object.assign(phaseLiveSession,{run:null,meterCount:0,candidate:null})};
 const phaseStopLive=()=>{phaseLiveEpoch++;phaseLiveStarting=false;RhythmLive.stop();phaseLiveSession=null;phaseLiveLast=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:'已停止聆聽，資料留在時間軸。',muted:false})};
+// the piece being followed may not be the timeline on screen (another one was loaded meanwhile)
+const phaseLiveMap=context=>!context?null:phaseMatch(phaseContext,context)?phaseMap:phaseDrafts.get(phaseContextId(context))||null;
 const phaseRecordEstimate=(e,bpm,meter,unit,anchor,now,rate,guess)=>{
  const session=phaseLiveSession,context=Y?phaseYContext():session?.context;if(!context)return;
  // only the stretch the microphone / tab really delivered counts as heard
  const to=now-Math.max(0,performance.now()-(e.capturedAt||performance.now()))/1000*rate,from=Math.max(0,to-(e.sampleSeconds||0)*rate);
- const {map,run}=LiveMap.record(phaseMatch(phaseContext,context)?phaseMap:null,{bpm,meter,unit,anchor,from,to,guess,confidence:e.confidence,meterConfidence:e.meter===meter?e.meterConfidence||0:0},{duration:Y?context.duration:0,run:session?.run||null});
+ const {map,run}=LiveMap.record(phaseLiveMap(context),{bpm,meter,unit,anchor,from,to,guess,confidence:e.confidence,meterConfidence:e.meter===meter?e.meterConfidence||0:0},{duration:Y?context.duration:0,run:session?.run||null});
  if(!map||!map.sections?.length)return;if(session)session.run=run;
- context.duration=map.duration;phasePublishMap(map,context);
+ phasePublishLive(map,context);
+};
+const phasePublishLive=(map,context)=>{const session=phaseLiveSession;
+ context.duration=map.duration;
+ // a timeline the user opened during outside listening stays on screen; the heard one is kept aside
+ if(!Y&&session.shown&&!phaseMatch(phaseContext,context)){phaseDrafts.set(phaseContextId(context),RhythmTimeline.normalize(map,{...snapSettings(),duration:map.duration}));return}
+ if(session)session.shown=true;phasePublishMap(map,context,{keep:true});
 };
 const phaseLiveEstimate=e=>{
- if(phaseMode!=='smart'||!phaseLiveSession||!e||!Number.isFinite(e.bpm)||e.confidence<.37)return;
+ if(phaseMode!=='smart'||!phaseLiveSession||!e||!Number.isFinite(e.bpm))return;
+ if(e.confidence<.37)return phaseUI?.setLive({active:true,starting:false,status:'目前拍點不夠清楚，先沿用現在的速度。',muted:phaseLiveMute});
  const rate=Y?Y.rate:1;
  if(Y&&(!yLive()||Y.state!==1))return;
  const now=phasePosition(),wall=performance.now();
@@ -776,16 +793,21 @@ const phaseLiveEstimate=e=>{
  phaseLiveLast={pos:now,wall};
  const session=phaseLiveSession,mc=Number(e.meterConfidence)||0;
  // coming back to a passage whose meter was confirmed: use that until this listening is sure
- const heard=Y&&phaseMatch(phaseContext,phaseYContext())&&phaseMap?.sections?.find(s=>s.live&&!s.guess&&now>=s.start&&now<s.end);
+ const mine=phaseLiveMap(phaseCurrentContext())?.sections;
+ const heard=mine?.find(s=>s.live&&!s.guess&&now>=s.start&&now<s.end);
  // elsewhere, a confirmed passage at this speed is a better first guess than the last setting
- const alike=Y&&!heard&&phaseMatch(phaseContext,phaseYContext())&&phaseMap?.sections?.find(s=>s.live&&!s.guess&&Math.abs(s.bpm-e.bpm/rate)<=Math.max(3,s.bpm*.035));
+ const alike=!heard&&mine?.find(s=>s.live&&!s.guess&&Math.abs(s.bpm-e.bpm/rate)<=Math.max(3,s.bpm*.035));
  const {meter,unit,downbeat,accepted}=LiveMap.decide(session,e,heard||alike||{meter:st.meter,unit:st.unit},(m,u)=>!!ensureMeter(m)&&validUnit(u));
  const bpm=lim(e.bpm/rate);let anchor=now-Math.max(0,Number(e.age)||0)*rate;
  // inside a section the user corrected, the correction plays; listening goes on
- const fixed=Y&&phaseMatch(phaseContext,phaseYContext())&&phaseMap?.sections?.find(s=>s.manual&&now>=s.start&&now<s.end);
+ let fixed=mine?.find(s=>s.manual&&now>=s.start&&now<s.end);
+ const speed=e.bpm/rate,steady=session.speed&&Math.abs(speed/session.speed-1)<.035;session.speed=speed;
+ if(!fixed&&steady&&mine){const c=phaseCurrentContext(),to=now-Math.max(0,wall-(e.capturedAt||wall))/1000*rate,g=LiveMap.extend(phaseLiveMap(c),session.run,to,Y?c.duration:0);
+   if(g){session.run=g.run;phasePublishLive(g.map,c);fixed=g.map.sections.find(s=>s.manual&&Math.abs(s.end-g.run.to)<.3)}}
  if(fixed){
-   phaseApplySettings(fixed);if(Y.t0!=null){Y.anchor=fixed.anchor;Y.k=[st.bpm,st.meter,st.unit,st.sub,st.groups.join('+')].join('|');Y.b=st.bpm;Y.beats=st.lv.length/beatLen();ySync();if(!playing)yStart()}
-   phaseUI?.setLive({active:true,starting:false,status:'這一段使用你手動修正的 '+Math.round(fixed.bpm)+' BPM・'+fixed.meter+'。',muted:phaseLiveMute,estimate:e});return;
+   phaseApplySettings(fixed);if(!Y){if(ctx?.state==='running'){const [n,d]=meterParts(fixed.meter),bar=60/fixed.bpm*(n/d/UNIT_INFO[fixed.unit][0]);alignAt(ctx.currentTime-mod(now-fixed.anchor,bar))}}
+   else if(Y.t0!=null){Y.anchor=fixed.anchor;Y.k=[st.bpm,st.meter,st.unit,st.sub,st.groups.join('+')].join('|');Y.b=st.bpm;Y.beats=st.lv.length/beatLen();ySync();if(!playing)yStart()}
+   phaseUI?.setLive({active:true,starting:false,status:'這一段使用你手動修正的 '+Math.round(fixed.bpm)+' BPM・'+fixed.meter+'。',muted:phaseLiveMute});return;
  }
  if(Y&&Y.anchor!=null&&!downbeat){const pulse=now-Math.max(0,Number(e.latestBeatAge??e.age)||0)*rate,period=60/bpm;anchor=pulse-Math.round((pulse-Y.anchor)/period)*period}
  if(Y){
@@ -795,7 +817,7 @@ const phaseLiveEstimate=e=>{
    phaseApplySettings({bpm,meter,unit});if(ctx&&ctx.state==='running'){const at=ctx.currentTime-Math.max(0,Number(e.age)||0);alignAt(at)}
  }
  phaseRecordEstimate(e,bpm,meter,unit,anchor,now,rate,!accepted&&!heard);
- phaseUI?.setLive({active:true,starting:false,status:'跟拍中・'+Math.round(bpm)+' BPM・'+meter+(accepted||heard?'':'（拍號待確認）'),muted:phaseLiveMute,estimate:e});
+ phaseUI?.setLive({active:true,starting:false,status:'跟拍中・'+Math.round(bpm)+' BPM・'+meter+(accepted||heard?'':'（拍號待確認）'),muted:phaseLiveMute});
 };
 const phaseStartLive=source=>{
  if(RhythmLive.active||phaseLiveStarting)return;
@@ -807,13 +829,15 @@ const phaseStartLive=source=>{
  phaseLiveLast=null;
  phaseUI?.setLive({active:true,starting:true,status:'等待瀏覽器音訊分享權限。',muted:true});
  // The initiating click directly invokes the browser permission chooser.
- const request=RhythmLive.start({source,onEstimate:e=>{if(token===phaseLiveEpoch)phaseLiveEstimate(e)},onStatus:s=>{if(token===phaseLiveEpoch)phaseUI?.setLive({active:RhythmLive.active||phaseLiveStarting,starting:phaseLiveStarting,status:s.message,muted:phaseLiveMute,progress:s.progress})},onEnded:o=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:o?.error||(o?.reason==='manual'?'已停止聆聽。':'音訊分享已結束，可再次開始。'),muted:false})}});
+ const request=RhythmLive.start({source,onEstimate:e=>{if(token===phaseLiveEpoch)phaseLiveEstimate(e)},onStatus:s=>{if(token!==phaseLiveEpoch)return;if(s.gap)phaseLiveGap();/* the page has already said what it did with an estimate */if(!s.estimate)phaseUI?.setLive({active:RhythmLive.active||phaseLiveStarting,starting:phaseLiveStarting,status:s.message,muted:phaseLiveMute,progress:s.progress})},onEnded:o=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:o?.error||(o?.reason==='manual'?'已停止聆聽。':'音訊分享已結束，可再次開始。'),muted:false})}});
  audio().catch(()=>{});
  Promise.resolve(request).then(x=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;if(x&&phaseLiveSession){phaseLiveSession.origin=performance.now();phaseUI?.setLive({active:true,starting:false,status:Y?'請播放影片，正在收集拍點…':'正在收集拍點，未載入影片時以聆聽時間記錄。',muted:phaseLiveMute})}}).catch(err=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:err?.userMessage||err?.message||'無法取得音訊，請確認分享權限或改用麥克風。',muted:false})});
 };
-const phaseAnalyzeDecoded=async(a,name,type='file',known=null)=>{
+const phaseAnalyzeDecoded=async(a,name,type='file',known=null,ab=new AbortController())=>{
  const context=phaseFileContext(name,a.duration,type),stored=phaseDrafts.get(phaseContextId(context))||(phaseMatch(phaseContext,context)?phaseMap:null);
- const ab=new AbortController();phaseAbort=ab;openTab('map');phaseUI?.setContext(context);phaseUI?.setProgress(.01,'正在準備完整音訊…');busy('file',()=>ab.abort());
+ phaseAbort=ab;openTab('map');
+ const back=()=>phaseUI?.setContext(phaseContext||{type:'manual',source:'manual',name:'尚未載入樂曲',duration:0});
+ phaseUI?.setContext(context);phaseUI?.setProgress(.01,'正在準備完整音訊…');busy('file',()=>ab.abort());
  const stopCheck=()=>{if(ab.signal.aborted)throw new DOMException('已取消','AbortError')};
  try{
   let r;
@@ -821,7 +845,7 @@ const phaseAnalyzeDecoded=async(a,name,type='file',known=null)=>{
   else if(stored){r=stored;phaseUI?.setProgress(.9,'套用先前載入的手動修正時間軸…')}
   else{
    const SR=11025,oc=new OfflineAudioContext(1,Math.max(1,Math.floor(a.duration*SR)),SR),node=oc.createBufferSource();node.buffer=a;node.connect(oc.destination);node.start();
-   const rendered=await oc.startRendering();stopCheck();const samples=rendered.getChannelData(0);
+   const rendered=await orAbort(oc.startRendering(),ab.signal);stopCheck();const samples=rendered.getChannelData(0);
    phaseUI?.setProgress(.05,'正在逐段找出拍點、速度與拍號…');
    const keyLength=Math.min(samples.length,SR*24),keyStart=Math.max(0,Math.floor((samples.length-keyLength)*.35));
    const keyPromise=keyLength>=SR*6.2?crunch(samples.slice(keyStart,keyStart+keyLength),SR).catch(()=>null):Promise.resolve(null);
@@ -836,7 +860,7 @@ const phaseAnalyzeDecoded=async(a,name,type='file',known=null)=>{
   apply({name,bpm,meter,key:Number.isInteger(r.key)?r.key:null,w:[(r.confidence||0)>.55?'音訊估計':'請確認速度',(r.meterConfidence||0)>.55?'音訊推測':'請確認拍號',r.keySure?'代表片段推測':'未確認'],note:stored?'已還原已編輯的時間軸；音檔保留在此裝置。':known?'示範使用已知的段落設定，供立即測試。':'完整樂曲已分析；拍號、強拍與變速位置為推測，請於時間軸修正。'},source);
   st.unit=unit;draw();phasePublishMap(map,context);phaseUI?.setProgress(1,'完成・'+map.sections.length+' 個段落');phaseUI?.setAnalysisStatus(known?'示範音訊使用已知節拍設定，請播放並觀察主畫面。':stored?'已套用先前載入的修正時間軸。':'完整分析完成。請核對低信心段落及第一拍位置。');
   say('分析完成，請按「播放／停止」或在時間軸拖動。');return true;
- }catch(e){if(ab.signal.aborted||e?.name==='AbortError'){phaseUI?.setContext(phaseContext||{type:'manual',source:'manual',name:'尚未載入樂曲',duration:0});phaseUI?.setProgress(null,'分析已取消，原本的設定沒有改變。');say('已取消分析。');return false}phaseUI?.setProgress(null,'分析未完成。');throw e}
+ }catch(e){if(ab.signal.aborted||e?.name==='AbortError'){back();phaseUI?.setProgress(null);say('已取消分析。');return false}back();phaseUI?.setProgress(null);throw e}
  finally{if(phaseAbort===ab)phaseAbort=null;busy(null)}
 };
 const phaseDemo=async()=>{

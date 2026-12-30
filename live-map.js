@@ -27,6 +27,8 @@ function fill(sections,duration){
    run = {from,to} of the current uninterrupted listening; start a new one after a seek, pause or rate change. */
 function record(map,e,{duration=0,run=null}={}){
   if(!e||!(e.bpm>0)||!(e.to>e.from))return {map:map||null,run};
+  // a stretch nobody listened to (sound dropped out, estimates skipped) ends the run
+  if(run&&(e.from>run.to+.5||e.to<run.from))run=null;
   const total=Math.max(duration||0,map?.duration||0,e.to),old=(map?.sections||[]).map(s=>({...s}));
   const now=run?{from:run.from,to:Math.max(run.to,e.to)}:{from:Math.max(0,e.from),to:e.to};
   let from=run?Math.max(run.from,Math.min(run.to,e.to)):now.from;
@@ -74,6 +76,14 @@ function decide(session,e,current,known){
   const accept=ok&&(mc>.80||session.meterCount>=2);
   return {meter:accept?e.meter:current.meter,unit:accept?e.unit:current.unit,accepted:accept,downbeat:!!e.anchorIsDownbeat&&(accept||e.meter===current.meter&&e.unit===current.unit)};
 }
-const API={record,decide,addSpan,fill};
+/* The user corrected the passage that is playing right now: as long as the music goes on
+   unchanged, the correction goes on with it. Returns null when there is nothing to extend. */
+function extend(map,run,to,duration=0){
+  const i=run?map.sections.findIndex(s=>s.manual&&Math.abs(s.end-run.to)<.3):-1;if(i<0||to<=run.to)return null;
+  const next=map.sections.slice(i+1).find(s=>!s.unheard),end=Math.min(to,next?next.start:Infinity);if(end<=map.sections[i].end+EPS)return null;
+  const total=Math.max(duration||0,map.duration||0,end),now={from:run.from,to:end};
+  return {run:now,map:{...map,duration:total,sections:fill(map.sections.map((s,j)=>j===i?{...s,end}:{...s}),total),observed:addSpan(map.observed,now.from,end)}};
+}
+const API={record,extend,decide,addSpan,fill};
 root.LiveMap=API;if(typeof module!=='undefined'&&module.exports)module.exports=API;
 })(typeof globalThis!=='undefined'?globalThis:this);

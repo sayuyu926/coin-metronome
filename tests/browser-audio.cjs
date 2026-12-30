@@ -1,6 +1,6 @@
-/* End-to-end checks in real Chromium: upload path and smart-follow.   node tests/browser-audio.cjs [upload|errors|live|follow]
+/* End-to-end checks in real Chromium: upload path and smart-follow.   node tests/browser-audio.cjs [upload|errors|live|follow|states|mic|views]
    Needs playwright; ffmpeg is optional (MP3/M4A). The YouTube player and the shared tab are stand-ins that play
-   original synthesized pulses: this does NOT prove anything about the real YouTube site. */
+   original synthesized pulses, so this does NOT prove anything about the real YouTube site. */
 'use strict';
 const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs'),os=require('node:os'),path=require('node:path'),{execFileSync}=require('node:child_process');
 const {build,P}=require('./rhythm-synth.cjs'),ROOT=path.resolve(__dirname,'..'),TMP=fs.mkdtempSync(path.join(os.tmpdir(),'metro-'));
@@ -23,8 +23,9 @@ const tab=({pcm,sr,mode})=>{
     const c=new AudioContext(),d=c.createMediaStreamDestination();window.tabStream=d.stream;
     if(mode==='late')await new Promise(r=>window.release=r);
     if(mode==='novoice'){const v=document.createElement('canvas');v.getContext('2d');return mark(v.captureStream())}
-    if(mode!=='silent'&&mode!=='late'){const raw=Uint8Array.from(atob(pcm),q=>q.charCodeAt(0)),x=new Int16Array(raw.buffer),b=c.createBuffer(1,x.length,sr),y=b.getChannelData(0);for(let i=0;i<x.length;i++)y[i]=x[i]/32768;let n;
+    if(mode!=='silent'&&mode!=='late'&&mode!=='ext'){const raw=Uint8Array.from(atob(pcm),q=>q.charCodeAt(0)),x=new Int16Array(raw.buffer),b=c.createBuffer(1,x.length,sr),y=b.getChannelData(0);for(let i=0;i<x.length;i++)y[i]=x[i]/32768;let n;
       window.tabSound=p=>{try{n?.stop()}catch{}n=null;if(!p.on)return;n=c.createBufferSource();n.buffer=b;n.playbackRate.value=p.r;n.connect(d);const at=p.getCurrentTime();if(at<b.duration)n.start(0,at)};if(window.PL)window.tabSound(window.PL)}
+    if(mode==='ext'){const raw=Uint8Array.from(atob(pcm),q=>q.charCodeAt(0)),x=new Int16Array(raw.buffer),b=c.createBuffer(1,x.length,sr),y=b.getChannelData(0);for(let i=0;i<x.length;i++)y[i]=x[i]/32768;const n=c.createBufferSource(),g=c.createGain();n.buffer=b;n.connect(g);g.connect(d);n.start();window.cut=on=>g.gain.value=on?0:1}
     return mark(d.stream)};
   navigator.mediaDevices.getDisplayMedia=grab;navigator.mediaDevices.getUserMedia=grab};
 (async()=>{
@@ -38,12 +39,17 @@ const tab=({pcm,sr,mode})=>{
   const settings=p=>p.evaluate(()=>[Math.round(document.getElementById('bpm').value||document.getElementById('bpm').textContent),document.getElementById('meter').value].join(' '));
   const status=p=>p.textContent('.rm-live-status'),say=p=>p.textContent('#status');
   const until=async(p,f,ms=20000)=>{const t=Date.now();while(Date.now()-t<ms){if(await f())return true;await p.waitForTimeout(150)}return false};
+  // what the page itself has recorded: observed spans and section ends, counted per estimate
+  const spy=p=>p.evaluate(()=>{window.records=0;for(const k of ['record','extend']){const f=LiveMap[k];LiveMap[k]=(...a)=>{const r=f(...a);if(r){window.records++;window.lastMap=r.map}return r}}});
+  const heardSpans=p=>p.evaluate(()=>JSON.stringify([window.lastMap?.observed,window.lastMap?.sections.map(s=>[s.start,s.end])]));
   const task=build(TASK),T={
   async upload(){
     const files={WAV:wav('task.wav',task.samples,task.sr)};
-    try{for(const [k,e,a] of [['MP3','mp3',['-c:a','libmp3lame','-b:a','128k']],['M4A','m4a',['-c:a','aac','-b:a','128k']]]){files[k]=path.join(TMP,'task.'+e);execFileSync('ffmpeg',['-loglevel','error','-y','-i',files.WAV,...a,files[k]])}}catch{console.log('skip  MP3/M4A: no ffmpeg')}
-    await Promise.all(Object.entries(files).map(async([k,f])=>{const p=await open();await p.setInputFiles('#file',f);await until(p,async()=>(await rows(p)).length||/讀不出/.test(await say(p)));const r=await rows(p);
-      if(!r.length)return console.log('skip  '+k+': this browser cannot decode it -> '+await say(p));
+    try{for(const [k,e,a] of [['MP3','mp3',['-c:a','libmp3lame','-b:a','128k']],['M4A','m4a',['-c:a','aac','-b:a','128k']]]){const f=path.join(TMP,'task.'+e);execFileSync('ffmpeg',['-loglevel','error','-y','-i',files.WAV,...a,f]);files[k]=f}}catch{console.log('skip  MP3/M4A: no ffmpeg')}
+    await Promise.all(Object.entries(files).map(async([k,f])=>{const p=await open();await p.setInputFiles('#file',f);await until(p,async()=>(await rows(p)).length||/讀不出/.test(await say(p)),30000);const r=await rows(p);
+      // only an optional codec this browser itself says it cannot play may be skipped
+      const codec={MP3:'audio/mpeg',M4A:'audio/mp4; codecs="mp4a.40.2"'}[k];
+      if(codec&&!r.length&&!p.errors.length&&/讀不出/.test(await say(p))&&!await p.evaluate(c=>document.createElement('audio').canPlayType(c),codec))return console.log('skip  '+k+': canPlayType says this browser has no such codec');
       ok('upload '+k,r.length===3&&r.every((x,i)=>Math.abs(x.bpm-[96,132,84][i])<1&&x.meter===['4/4','3/4','6/8'][i]&&(!i||Math.abs(x.start-task.truth[i].start)<.12))&&r[2].unit==='dq',show(r));ok(k+' no page errors',!p.errors.length,p.errors.join())}));
   },
   async errors(){
@@ -55,6 +61,12 @@ const tab=({pcm,sr,mode})=>{
     ok('cancel: settings kept, no timeline',await settings(c)===before&&!(await rows(c)).length&&/已取消/.test(await say(c)),await settings(c)+' / '+await say(c));
     const t0=Date.now();await c.setInputFiles('#file',lf);await until(c,async()=>(await rows(c)).length,40000);ok('retry after cancel, 20 min file',(await rows(c)).length===1,Date.now()-t0+'ms '+show(await rows(c)));
     const h=await open(),huge=wav('huge.wav',new Float32Array(3000*60*61),3000);await h.setInputFiles('#file',huge);await until(h,async()=>/太長/.test(await say(h)));ok('61 min file refused before decoding',/60 分鐘/.test(await say(h))&&await settings(h)===before,await say(h));
+    // length unknown (NaN) or metadata never arriving: still refused, before or right after decoding
+    for(const [name,how] of [['metadata without length','nan'],['metadata never arrives','hang']]){const u=await open();await u.evaluate(how=>{const make=document.createElement.bind(document);document.createElement=(n,...a)=>{const e=make(n,...a);if(n==='audio'){Object.defineProperty(e,'duration',{get:()=>NaN});Object.defineProperty(e,'src',{set(){if(how==='nan')setTimeout(()=>this.onloadedmetadata?.())}})}return e};
+        const O=OfflineAudioContext;window.renders=0;O.prototype.startRendering=new Proxy(O.prototype.startRendering,{apply(f,t,a){window.renders++;return Reflect.apply(f,t,a)}})},how);
+      const tiny=path.join(TMP,'long-'+how+'.wav'),x=new Float32Array(3000*60*61),rate=3000;fs.copyFileSync(wav('t.wav',x,rate),tiny);await u.setInputFiles('#file',tiny);await until(u,async()=>/太長|無法確認/.test(await say(u)),30000);
+      ok('61 min, '+name+': refused, never resampled',/太長|無法確認/.test(await say(u))&&await u.evaluate(()=>renders)===0&&await settings(u)===before&&!(await rows(u)).length,await say(u));
+      await u.setInputFiles('#file',wav('ok-'+how+'.wav',task.samples,task.sr));ok(name+': a normal file still works',await until(u,async()=>(await rows(u)).length===3,30000),show(await rows(u)))}
     ok('no page errors',!p.errors.length&&!c.errors.length&&!h.errors.length,[...p.errors,...c.errors,...h.errors].join());
   },
   async live(){
@@ -71,17 +83,70 @@ const tab=({pcm,sr,mode})=>{
   },
   async follow(){ // 100 BPM 4/4 until 60 s, then 140 BPM 3/4
     const c=build([P(100,'4/4',4,25),P(140,'3/4',3,50)],{lead:0}),pcm=Buffer.from(Int16Array.from(c.samples,v=>Math.round(v*32767)).buffer).toString('base64');
-    const begin=async()=>{const p=await open({mode:'ok',pcm,sr:c.sr});await p.click('[data-tab=sync]');await p.fill('#q','https://www.youtube.com/watch?v=abcdefghijk');await p.click('#go');await p.waitForTimeout(400);await p.evaluate(()=>PL.playVideo());await p.click('[data-tab=map]');await p.click('[data-mode=smart]');await p.click('text=分頁音訊跟拍');return p};
+    const begin=async()=>{const p=await open({mode:'ok',pcm,sr:c.sr});await p.click('[data-tab=sync]');await spy(p);await p.fill('#q','https://www.youtube.com/watch?v=abcdefghijk');await p.click('#go');await p.waitForTimeout(400);await p.evaluate(()=>PL.playVideo());await p.click('[data-tab=map]');await p.click('[data-mode=smart]');await p.click('text=分頁音訊跟拍');return p};
     const heard=async(p,bpm,ms=16000)=>until(p,async()=>(await rows(p)).some(r=>!/尚未聆聽/.test(r.note)&&Math.abs(r.bpm-bpm)<2),ms);
     await Promise.all([
       (async()=>{const p=await begin();ok('first tempo heard',await heard(p,100),show(await rows(p)));let r=await rows(p);ok('rest of the video marked as not heard',r.length>=2&&/尚未聆聽/.test(r.at(-1).note),r.map(x=>x.note).join(' | '));
         await until(p,async()=>/^100 4\/4/.test(await settings(p)),9000);ok('main tempo and meter follow',/^100 4\/4/.test(await settings(p)),await settings(p));
         await p.evaluate(()=>PL.seekTo(80));ok('after a jump: second tempo',await heard(p,140),show(await rows(p)));r=await rows(p);const h=r.filter(x=>!/尚未/.test(x.note));ok('first part untouched, gap not heard',h.length===2&&Math.abs(h[0].bpm-100)<2&&h[0].meter==='4/4'&&/尚未聆聽/.test(r[r.indexOf(h[0])+1].note),r.map(x=>x.start+' '+x.bpm+' '+x.note.slice(0,4)).join(' | '));const late=r.find(x=>Math.abs(x.bpm-140)<2&&!/尚未/.test(x.note));
         await p.evaluate(()=>PL.seekTo(20));await p.waitForTimeout(12500);r=await rows(p);ok('jumping back leaves the later part alone',r.some(x=>Math.abs(x.start-late.start)<.05&&Math.abs(x.bpm-late.bpm)<.05)&&r.filter(x=>x.start<30&&!/尚未/.test(x.note)).every(x=>Math.abs(x.bpm-100)<2&&x.meter==='4/4'),show(r));ok('no page errors',!p.errors.length,p.errors.join())})(),
-      (async()=>{const p=await begin();await heard(p,100);await p.evaluate(()=>PL.pauseVideo());const n=show(await rows(p));await p.waitForTimeout(5000);ok('paused: nothing is recorded',show(await rows(p))===n&&await p.evaluate(()=>RhythmLive.active));await p.evaluate(()=>PL.playVideo());await p.waitForTimeout(12500);ok('resumed: still 100',/^100 /.test(await settings(p)),await settings(p)+' / '+show(await rows(p)));
+      (async()=>{const p=await begin();await heard(p,100);await p.evaluate(()=>PL.pauseVideo());await p.waitForTimeout(500);const n=show(await rows(p)),spans=await heardSpans(p);await p.waitForTimeout(5000);ok('paused: nothing is recorded',show(await rows(p))===n&&await heardSpans(p)===spans&&await p.evaluate(()=>RhythmLive.active));await p.evaluate(()=>PL.playVideo());await p.waitForTimeout(12500);ok('resumed: still 100',/^100 /.test(await settings(p)),await settings(p)+' / '+show(await rows(p)));
         await p.evaluate(()=>PL.end());await p.waitForTimeout(600);await p.evaluate(()=>{PL.v=0;PL.playVideo()});await p.waitForTimeout(500);ok('ended and replayed: listening restarts',/重新聆聽|秒|等待/.test(await status(p)),await status(p));await p.click('text=停止跟拍');await p.waitForTimeout(200);ok('stop keeps the timeline, releases capture',(await rows(p)).length>0&&await p.evaluate(()=>stopped>0))})(),
       (async()=>{const p=await begin();await p.evaluate(()=>PL.setPlaybackRate(.75));ok('0.75x speed: timeline keeps the real tempo',await heard(p,100,20000),show(await rows(p)));ok('no page errors',!p.errors.length,p.errors.join())})(),
-      (async()=>{const p=await begin();await p.evaluate(()=>PL.seekTo(46));await p.waitForTimeout(31000);const r=(await rows(p)).filter(x=>!/尚未/.test(x.note));ok('tempo and meter change while playing',r.length>=2&&Math.abs(r[0].bpm-100)<2&&Math.abs(r.at(-1).bpm-140)<3&&r.at(-1).meter==='3/4',show(r)+'  true change 60s; now '+await settings(p))})()]);
+      (async()=>{const p=await begin();await p.evaluate(()=>PL.seekTo(46));await p.waitForTimeout(31000);const r=(await rows(p)).filter(x=>!/尚未/.test(x.note));ok('tempo and meter change while playing',r.length>=2&&Math.abs(r[0].bpm-100)<2&&Math.abs(r.at(-1).bpm-140)<3&&r.at(-1).meter==='3/4'&&Math.abs(r.at(-1).start-60)<4,show(r)+'  true change 60s; now '+await settings(p))})()]);
+  },
+  async states(){ // editing, saving, switching sources, dropouts, cancelling
+    const c=build([P(100,'4/4',4,60)],{lead:0}),pcm=Buffer.from(Int16Array.from(c.samples,v=>Math.round(v*32767)).buffer).toString('base64'),file=wav('states.wav',task.samples,task.sr),junk=path.join(TMP,'y.mp3');fs.writeFileSync(junk,'not audio');
+    const song=p=>p.textContent('.rm-song'),name='#rm-name',box=async p=>`.rm-segment >> nth=${(await rows(p)).findIndex(r=>!/尚未/.test(r.note))} >> input >> nth=1`,grow=async(p,n)=>{const a=await p.evaluate(()=>records);const v=await until(p,async()=>await p.evaluate(()=>records)>=a+n,20000);if(!v)ok('estimates keep coming',false);return v};
+    const ext=async(src='分頁音訊跟拍',first)=>{const p=await open({mode:'ext',pcm,sr:c.sr});await spy(p);if(first)await first(p);else await p.click('[data-tab=map]');await p.click('[data-mode=smart]');await p.click('text='+src);return p};
+    const heard=p=>until(p,async()=>(await rows(p)).some(r=>!/尚未/.test(r.note)&&Math.abs(r.bpm-100)<2),20000);
+    await Promise.all([
+      (async()=>{ // edit and save while following YouTube
+        const p=await open({mode:'ok',pcm,sr:c.sr});await spy(p);await p.click('[data-tab=sync]');await p.fill('#q','https://www.youtube.com/watch?v=abcdefghijk');await p.click('#go');await p.waitForTimeout(400);await p.evaluate(()=>PL.playVideo());await p.click('[data-tab=map]');await p.click('[data-mode=smart]');await p.click('text=分頁音訊跟拍');
+        ok('editing: first tempo heard',await heard(p));const bpmBox=await box(p);await p.focus(bpmBox);await p.fill(bpmBox,'88');await grow(p,2);
+        ok('typing survives live updates',await p.inputValue(bpmBox)==='88'&&await p.evaluate(()=>document.activeElement.value==='88'));await p.press(bpmBox,'Tab');await p.waitForTimeout(300);let r=await rows(p);ok('correction applied to the newest timeline',r.filter(x=>x.bpm===88&&/手動修正/.test(x.note)).length===1&&r.at(-1).start>=await p.evaluate(()=>lastMap.sections.at(-1).start)-.1,show(r));
+        await p.fill(name,'我的跟拍');await grow(p,2);ok('name survives live updates',await p.inputValue(name)==='我的跟拍');await p.click('button:text-is("儲存到本機")');await grow(p,1);ok('name still there after saving',await p.inputValue(name)==='我的跟拍');await p.click('button:text-is("儲存到本機")');
+        const saved=()=>p.$$eval('#rm-saved option',l=>l.filter(o=>o.value).length);ok('saving again updates the same copy',await saved()===1,'copies '+await saved());
+        await until(p,async()=>/手動修正的 88/.test(await status(p)),9000);ok('correction leads the main screen',/^88 /.test(await settings(p)),await settings(p)+' / '+await status(p));
+        await p.click('text=停止跟拍');await p.click('button:text-is("儲存到本機")');const was=await rows(p);await p.reload();await p.waitForTimeout(400);if(!await p.isVisible('#rm-saved'))await p.click('[data-tab=map]');await p.selectOption('#rm-saved',{index:1});await p.click('.rm-saves button:text-is("載入")');await p.waitForTimeout(200);r=await rows(p);
+        ok('saved, page reopened, loaded: same sections and marks',JSON.stringify(r)===JSON.stringify(was)&&r.some(x=>x.bpm===88&&/手動修正/.test(x.note)),r.map(x=>x.bpm+' '+x.note).join(' | '));ok('no page errors',!p.errors.length,p.errors.join())})(),
+      (async()=>{ // file loaded first, then outside music through the microphone
+        const p=await ext('麥克風跟拍',async p=>{await p.setInputFiles('#file',file);await until(p,async()=>(await rows(p)).length===3)});
+        ok('file > microphone: outside music gets its own timeline',await heard(p)&&/即時聆聽/.test(await song(p)),await song(p)+' '+show(await rows(p)));await grow(p,2);
+        const seen=await p.evaluate(()=>lastMap.observed);ok('its clock runs',seen.length===1&&seen[0][1]>12,JSON.stringify(seen));
+        const bpmBox=await box(p);await p.fill(bpmBox,'90');await p.press(bpmBox,'Tab');await until(p,async()=>/手動修正的 90/.test(await status(p)),12000);ok('correction wins for outside music too',/^90 /.test(await settings(p)),await settings(p)+' / '+await status(p));await grow(p,2);ok('and keeps going with the music',/^90 /.test(await settings(p))&&(await rows(p)).filter(x=>/手動/.test(x.note)).length===1,show(await rows(p)));
+        await p.click('.rm-timeline button:text-is("播放／暫停")');await p.waitForTimeout(900);const r=await rows(p);ok('playing the file: capture released, its own timeline is back',!await p.evaluate(()=>RhythmLive.active)&&await p.evaluate(()=>stopped>0)&&r.length===3&&Math.abs(r[0].bpm-96)<1,show(r)+' '+await song(p));
+        await p.click('.rm-timeline button:text-is("播放／暫停")');ok('no page errors',!p.errors.length,p.errors.join())})(),
+      (async()=>{ // sound drops out and comes back
+        const p=await ext();ok('before the dropout',await heard(p));await p.evaluate(()=>cut(true));await p.waitForTimeout(14000);const n=await p.evaluate(()=>lastMap.observed.at(-1)[1]);await p.evaluate(()=>cut(false));await until(p,async()=>await p.evaluate(()=>lastMap.observed.length)>1,20000);
+        const o=await p.evaluate(()=>lastMap.observed),r=await rows(p);ok('dropout: the silent stretch is not heard',o.length===2&&o[1][0]-o[0][1]>6&&r.some(x=>/尚未/.test(x.note)),JSON.stringify(o)+' '+r.map(x=>x.note.slice(0,4)).join(' | '));ok('still 100 afterwards',/^100 /.test(await settings(p)),await settings(p));
+        // following > file
+        await p.setInputFiles('#file',file);await until(p,async()=>(await rows(p)).some(x=>Math.abs(x.bpm-132)<1));ok('following > file: capture released',await p.evaluate(()=>stopped>0&&!RhythmLive.active));ok('no page errors',!p.errors.length,n+p.errors.join())})(),
+      (async()=>{ // cancel while decoding, failures after a good file
+        const p=await open(),before=await settings(p);await p.evaluate(()=>{const O=OfflineAudioContext.prototype,d=O.decodeAudioData;window.decoded=0;window.slow=1500;O.decodeAudioData=function(b){return d.call(this,b).then(a=>new Promise(r=>setTimeout(()=>{window.decoded++;r(a)},window.slow)))}});
+        await p.setInputFiles('#file',file);await until(p,()=>p.isVisible('.rm-progress button'));await p.waitForTimeout(300);await p.click('.rm-progress button');await p.waitForTimeout(200);ok('cancel while decoding takes effect at once',/已取消/.test(await say(p))&&!await p.isVisible('.rm-progress button')&&await p.isEnabled('#pick'),await say(p));
+        await until(p,()=>p.evaluate(()=>decoded===1));await p.waitForTimeout(1500);ok('late decode is thrown away',!(await rows(p)).length&&await settings(p)===before,await settings(p));
+        await p.evaluate(()=>slow=0);await p.setInputFiles('#file',file);ok('analysing again works',await until(p,async()=>(await rows(p)).length===3),show(await rows(p)));const good=[await song(p),show(await rows(p)),await settings(p)].join();
+        const same=async()=>[await song(p),show(await rows(p)),await settings(p)].join()===good;
+        await p.setInputFiles('#file',junk);await until(p,async()=>/讀不出/.test(await say(p)));ok('unreadable file keeps the previous song',await same(),await song(p));
+        await p.evaluate(()=>{RhythmAnalysis.real=RhythmAnalysis.analyzeTrack;RhythmAnalysis.analyzeTrack=async()=>{throw Error('boom')}});const other=wav('other.wav',c.samples,c.sr);await p.setInputFiles('#file',other);await until(p,async()=>/讀不出/.test(await say(p)));ok('analysis failure keeps the previous song',await same(),await song(p));
+        await p.evaluate(()=>RhythmAnalysis.analyzeTrack=RhythmAnalysis.real);await p.setInputFiles('#file',other);ok('and the next file works',await until(p,async()=>(await rows(p)).length===1),show(await rows(p)));ok('no page errors',!p.errors.length,p.errors.join())})()]);
+  },
+  async views(){ // what was there before still works, in the basic and the advanced view, desktop and phone size
+    const file=wav('views.wav',task.samples,task.sr);
+    await Promise.all([['basic','desktop',{}],['adv','desktop',{}],['basic','phone',{viewport:{width:390,height:844},hasTouch:true,isMobile:true}],['adv','phone',{viewport:{width:390,height:844},hasTouch:true,isMobile:true}]].map(async([level,size,o])=>{
+      const p=await open(null,o),n=level+' '+size+': ',txt=s=>p.textContent(s);await p.click(`#level [data-l=${level}]`);await p.waitForTimeout(200);
+      ok(n+'view shown, scene drawn, nothing sticks out',await p.getAttribute(`#level [data-l=${level}]`,'aria-pressed')==='true'&&await p.evaluate(()=>[...document.querySelectorAll('canvas')].some(c=>c.width>50&&c.getContext('2d')?.getImageData(c.width>>1,c.height>>1,1,1).data[3]>0)&&document.documentElement.scrollWidth<=innerWidth));
+      await p.fill('#bpm','90');await p.press('#bpm','Enter');await p.click('#play');await p.waitForTimeout(900);const run=await txt('#play');await p.click('#play');ok(n+'metronome starts and stops at 90',/^90 /.test(await settings(p))&&/停止/.test(run)&&/開始/.test(await txt('#play')),run);
+      await p.setInputFiles('#file',file);await until(p,async()=>/^96 4\/4/.test(await settings(p)));ok(n+'song analysed, main screen follows',/^96 4\/4/.test(await settings(p)),await settings(p));
+      await p.evaluate(()=>{const s=document.getElementById('seek');s.value=22;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))});await p.evaluate(()=>document.getElementById('both').click());ok(n+'playing with the song: next section on time',await until(p,async()=>/^132 3\/4/.test(await settings(p)),6000),await settings(p));await p.evaluate(()=>document.getElementById('both').click());
+      const other=level==='adv'?'basic':'adv',was=await settings(p);await p.click(`#level [data-l=${other}]`);await p.waitForTimeout(150);ok(n+'switching view keeps the settings',await settings(p)===was,was);
+      const look=await p.evaluate(()=>document.body.outerHTML.length>0&&[...document.styleSheets].length);await p.reload();await p.waitForTimeout(400);ok(n+'remembered after reopening',await settings(p)===was&&await p.getAttribute(`#level [data-l=${other}]`,'aria-pressed')==='true'&&look>0,await settings(p));ok(n+'no page errors',!p.errors.length,p.errors.join())}));
+  },
+  async mic(){ // the browser's own getUserMedia, permission and capture path, fed by Chromium's fake microphone (a WAV file, not a real one)
+    const c=build([P(100,'4/4',4,60)],{lead:0}),b=await chromium.launch({args:['--autoplay-policy=no-user-gesture-required','--use-fake-ui-for-media-stream','--use-fake-device-for-media-stream','--use-file-for-fake-audio-capture='+wav('mic.wav',c.samples,c.sr)+'%noloop']});
+    try{const x=await b.newContext({permissions:['microphone']}),p=await x.newPage(),e=[];p.on('pageerror',v=>e.push(v.message));await x.route(u=>!u.href.startsWith(URL0)&&/^http/.test(u.href),r=>r.abort());await p.addInitScript(()=>localStorage.metro1=JSON.stringify({bpm:77,meter:'5/4',lv:[3,1,1,2,1],level:'adv',tab:'map',recent:[],realt:false,realw:false}));await p.goto(URL0);await p.waitForTimeout(400);
+      await p.click('[data-mode=smart]');await p.click('text=麥克風跟拍');ok('microphone API: tempo and meter',await until(p,async()=>/^100 4\/4/.test(await settings(p)),30000),await settings(p)+' / '+await status(p)+' '+show(await rows(p)));await p.click('text=停止跟拍');ok('microphone released',!await p.evaluate(()=>RhythmLive.active)&&!e.length,e.join())}finally{await b.close()}
   }};
   try{for(const k of Object.keys(T))if(!only||only===k)await T[k]()}finally{await browser.close();server.close();fs.rmSync(TMP,{recursive:true,force:true})}
   console.log(bad?bad+' failed':'all passed');process.exitCode=bad?1:0;

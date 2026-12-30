@@ -17,4 +17,21 @@ test('unsure meter keeps meter and pulse unit together',()=>{const s={},cur={met
 test('a guessed meter is corrected once confirmed, and never replaces a confirmed one',()=>{
   let r=record(null,est(100,0,9,{meter:'5/4',guess:true}),{duration:240});r=record(r.map,est(100,0,12),{duration:240,run:r.run});assert.equal(r.map.sections.filter(s=>s.live).length,1);assert.equal(at(r.map,3).meter,'4/4');assert.ok(!at(r.map,3).guess);
   r=record(r.map,est(101,2,11,{meter:'3/4',guess:true}),{duration:240});assert.equal(at(r.map,6).meter,'4/4');cover(r.map,240)});
+test('sound missing in the middle of a run is not counted as heard',()=>{
+  let r=record(null,est(120,0,12,{confidence:.9}),{duration:120});r=record(r.map,est(120,60,72,{confidence:.9}),{duration:120,run:r.run});cover(r.map,120);
+  assert.deepEqual(r.map.observed,[[0,12],[60,72]]);assert.ok(at(r.map,5).live&&at(r.map,65).live);for(const t of [13,30,59,80])assert.ok(at(r.map,t).unheard,'heard at '+t);assert.deepEqual(r.run,{from:60,to:72})});
+test('after a restart the overlap joins, a real gap does not',()=>{
+  let r=listen(null,null,120,0,30);r=record(r.map,est(120,29,41),{duration:240,run:r.run});assert.equal(r.map.observed.length,1);
+  r=record(r.map,est(120,50,60),{duration:240,run:null});assert.equal(r.map.observed.length,2);assert.ok(at(r.map,45).unheard)});
+test('unconfirmed, silent and heard marks survive save, export and reload',()=>{
+  globalThis.window=globalThis;require('../map-ui.js');const n=globalThis.RhythmMapUI.normalizeMap,map={duration:60,live:true,observed:[[0,20],[30,40]],sections:[{start:0,bpm:100,meter:'4/4',unit:'q',anchor:0,live:true,guess:true},{start:20,bpm:100,meter:'4/4',unit:'q',anchor:0,unheard:true},{start:30,bpm:100,meter:'4/4',unit:'q',anchor:0,live:true},{start:40,bpm:100,meter:'4/4',unit:'q',anchor:0,silent:true}]};
+  const again=globalThis.RhythmTimeline.normalize(n(JSON.parse(JSON.stringify(n(map,{duration:60}))),{duration:60}),{duration:60});
+  assert.deepEqual(again.sections.map(s=>[!!s.guess,!!s.unheard,!!s.live,!!s.silent]),[[true,false,true,false],[false,true,false,false],[false,false,true,false],[false,false,false,true]]);
+  assert.deepEqual(again.observed,map.observed);assert.equal(again.live,true);
+  assert.deepEqual(n({...map,observed:[['x',3],[5,2],null,[50,900]]},{duration:60}).observed,[[50,60]])});
+test('a correction made while listening goes on with the same music, up to the next known part',()=>{
+  const {extend}=require('../live-map.js');let r=listen(null,null,100,0,20);r.map.sections[0]={...r.map.sections[0],bpm:90,manual:true};delete r.map.sections[0].live;
+  let x=extend(r.map,r.run,23,240);cover(x.map,240);assert.deepEqual([at(x.map,22).bpm,at(x.map,22).manual,at(x.map,30).unheard],[90,true,true]);assert.deepEqual(x.map.observed,[[0,23]]);
+  assert.equal(extend(x.map,null,30,240),null);assert.equal(extend(listen(null,null,100,0,20).map,{from:0,to:20},23,240),null);
+  const far=listen(x.map,null,140,40,60).map;x=extend(far,{from:0,to:23},50,240);cover(x.map,240);assert.equal(at(x.map,39).bpm,90);assert.equal(at(x.map,45).bpm,140)});
 test('random listening never breaks the timeline',()=>{let seed=7;const r=()=>(seed=(seed*16807)%2147483647)/2147483647;for(let k=0;k<200;k++){let map=null,run=null,t=0;for(let i=0;i<30;i++){if(r()<.2){t=r()*200;run=null}const from=t;t=Math.min(240,t+8+r()*6);if(t-from<1){t=0;run=null;continue}({map,run}=record(map,est(60+Math.floor(r()*5)*20,Math.max(run?run.from:from,t-12),t,{meter:r()<.5?'4/4':'3/4'}),{duration:240,run}));if(map&&r()<.1){const s=map.sections[Math.floor(r()*map.sections.length)];s.manual=true;delete s.live;delete s.unheard}cover(map,240)}}});

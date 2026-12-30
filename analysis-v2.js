@@ -71,9 +71,15 @@
           // Avoid duplicate spectral transients within one acoustic attack.
           const lastp=peaks[peaks.length-1];if(lastp&&p.t-lastp.t<.065){if(p.strength>lastp.strength)peaks[peaks.length-1]=p}else peaks.push(p);
         }
-        return {peaks,fps,duration:samples.length/sampleRate,quiet:peak<.0015||Math.sqrt(total/Math.max(1,F))<.00015,signalRms:Math.sqrt(total/Math.max(1,F))};
+        return {peaks,fps,duration:samples.length/sampleRate,silences:quietSpans(rms,fps,Math.sqrt(total/Math.max(1,F))),quiet:peak<.0015||Math.sqrt(total/Math.max(1,F))<.00015,signalRms:Math.sqrt(total/Math.max(1,F))};
       }
     }
+  }
+  /* pauses of 4 s and more: nothing can be observed there */
+  function quietSpans(rms,fps,level){
+    const out=[],limit=Math.max(.0004,level*.05);let from=-1;
+    for(let i=0;i<=rms.length;i++){const q=i<rms.length&&rms[i]<limit;if(q&&from<0)from=i;if(!q&&from>=0){if((i-from)/fps>=4)out.push([from/fps,i/fps]);from=-1}}
+    return out;
   }
   function peaksIn(features,start,end){
     const p=features.peaks;let lo=0,hi=p.length;while(lo<hi){const m=(lo+hi)>>1;if(p[m].t<start)lo=m+1;else hi=m}
@@ -188,6 +194,12 @@
     const times=grid.map(g=>g.t),bpm=60/period;if(times.length<4)return {meter:'4/4',unit:'q',meterConfidence:0,phase:0,group:1};
     return readMeter(times,peaks,bestCycle(beatTable(times,peaks,period),0,times.length,cyclesFor(bpm,true)),bpm);
   }
+  /* How loud the ordinary beats are, and what sounds halfway between them. */
+  function between(grid,p){
+    const on=[],off=[];let c=0;
+    for(let i=0;i<grid.length-1;i++){const t=grid[i].t,dt=grid[i+1].t-t;on.push(nearPeak(p,t,.06)?.loud||0);const m=nearPeak(p,t+dt/2,Math.min(.05,dt*.1));c++;if(m)off.push(m.loud)}
+    on.sort((a,b)=>a-b);return {onLoud:on[Math.floor(on.length*.25)]||0,offLoud:med(off),offRate:c?off.length/c:0};
+  }
   function estimateWindow(features,start=0,end=features.duration){
     const duration=end-start,raw=peaksIn(features,start,end);
     if(features.quiet||duration<3||raw.length<4)return empty(duration);
@@ -244,7 +256,7 @@
     // attacks per second, ignoring the small peaks that hiss and room noise add
     const loudest=raw.map(q=>q.strength).sort((x,y)=>x-y)[Math.floor(raw.length*.9)]||0;
     const kept=mt.group>1?beatsAt.filter((_,i)=>mod(i-mt.phase,mt.group)===0):beatsAt;
-    return {bpm:bpmRound(clamp(60/period/mt.group,20,300)),meter:mt.meter,unit:mt.unit,confidence,meterConfidence:mt.meterConfidence,anchor:round(anchor),beats:kept.map(b=>round(b.t)),duration,density:raw.filter(q=>q.strength>loudest*.3).length/duration};
+    return {bpm:bpmRound(clamp(60/period/mt.group,20,300)),meter:mt.meter,unit:mt.unit,confidence,meterConfidence:mt.meterConfidence,anchor:round(anchor),beats:kept.map(b=>round(b.t)),duration,density:raw.filter(q=>q.strength>loudest*.3).length/duration,...between(kept,p)};
   }
   function estimate(samples,sampleRate){
     if(!samples||!samples.length||!Number.isFinite(sampleRate)||sampleRate<1000)return empty();
@@ -253,17 +265,25 @@
   }
 
   function normalizeSection(s,end){
-    return {start:round(s.start),end:round(end),bpm:s.bpm==null?null:bpmRound(s.bpm),meter:s.meter||'4/4',unit:s.unit||'q',confidence:round(s.confidence||0),meterConfidence:round(s.meterConfidence||0),anchor:round(s.anchor||s.start||0)};
+    return {start:round(s.start),end:round(end),bpm:s.bpm==null?null:bpmRound(s.bpm),meter:s.meter||'4/4',unit:s.unit||'q',confidence:round(s.confidence||0),meterConfidence:round(s.meterConfidence||0),anchor:round(s.anchor||s.start||0),...(s.silent?{silent:true}:{})};
   }
   const speedDifferent=(a,b)=>!!a?.bpm&&!!b?.bpm&&Math.abs(a.bpm-b.bpm)>Math.max(3.5,a.bpm*.055);
   /* The same music can be counted at half, double, triplet... speed. Neighbouring
      windows that differ only by such a ratio while the number of attacks stays the
      same are one tempo; the level most windows agree on wins. */
   const LEVELS=[1,2,.5,3,1/3],CROSS=[1.5,2/3];
-  function unifyLevels(good){
+  function unifyLevels(good,features){
+    for(const w of good)w.raw=w.bpm;
     const flush=group=>{const vote=new Map();for(const g of group){const k=g.level.toFixed(3);vote.set(k,(vote.get(k)||0)+g.w.confidence*Math.exp(-.5*(Math.log2(g.w.bpm/106)/1.6)**2))}
       const win=+[...vote].sort((a,b)=>b[1]-a[1])[0][0];
-      for(const g of group){const q=win/g.level;if(Math.abs(q-1)>.02){const v=g.w.bpm*q;if(v>=20&&v<=300)g.w.bpm=bpmRound(v)}}};
+      const usual=med(group.filter(g=>Math.abs(g.level/win-1)<.02).map(g=>g.w.density));
+      for(let i=0;i<group.length;){let j=i;while(j<group.length&&Math.abs(group[j].level/group[i].level-1)<.02)j++;
+        const run=group.slice(i,j),q=win/group[i].level;i=j;if(Math.abs(q-1)<=.02)continue;
+        // a misreading leaves the number of attacks alone; a real change of speed that
+        // lasts brings about as many more (or fewer) attacks as beats
+        const attacks=Math.log(med(run.map(g=>g.w.density))/usual),beats=Math.log(1/q);
+        if(run.length>=3&&attacks/beats>.55)continue;
+        for(const g of run){const v=g.w.bpm*q;if(v>=20&&v<=300)g.w.bpm=bpmRound(v)}}};
     // 3:2 misreadings only count as such when the old tempo comes straight back:
     // 80 to 120 BPM is also a perfectly ordinary tempo change
     for(let i=1;i<good.length;i++)for(const len of [1,2]){
@@ -278,6 +298,22 @@
         flush(group)}
       group=[{w,level:1}]}
     if(group.length)flush(group);
+    // Double speed read as the old speed with something in between: subdivisions are
+    // softer than beats, so sounds as loud as the earlier beats are beats themselves.
+    for(let i=0;i<good.length;){let j=i+1;while(j<good.length&&Math.abs(good[j].bpm/good[j-1].bpm-1)<.03)j++;
+      const part=good.slice(i,j);i=j;
+      if(part.length<4||part[0].bpm>150)continue;
+      let few=Infinity;for(let a=1;a<part.length;a++)few=Math.min(few,Math.max(part[a-1].density,part[a].density));
+      const beat=med(part.filter(w=>w.density<few*1.25).map(w=>w.onLoud));
+      const fast=part.map(w=>w.density>few*1.55&&(w.raw/w.bpm>1.5?w.onLoud>=beat*.75:w.offRate>.8&&w.offLoud>=beat*.75));
+      for(let a=0;a<part.length;){if(!fast[a]){a++;continue}let b=a;while(b<part.length&&fast[b])b++;
+        const run=part.slice(a,b);a=b;if(run.length<2)continue;
+        // A chorus strumming loud eighths is just as busy. Only a bar that is itself twice
+        // as short (3, 4, 5 or 7 of the fast beats) makes it a new speed.
+        const s={start:run[0].center-3,end:run.at(-1).center+3,bpm:run[0].bpm*2};s.anchor=firstBeat(features,s);
+        const times=trackBeats(features,[s],[]);if(times.length<12)continue;
+        const cy=bestCycle(beatTable(times,peaksIn(features,s.start-.2,s.end+.2),60/s.bpm),0,times.length,[2,3,4,5,6,7,8,9,12]);
+        if([3,4,5,7].includes(cy.k)&&cy.confidence>=.3)for(const w of run)w.bpm=bpmRound(w.bpm*2)}}
   }
   /* Between two tempos, put the boundary where switching from one beat grid to the
      other explains the attacks best. */
@@ -292,17 +328,25 @@
   function refineBoundary(features,left,right,guess,from,to){
     const around=clearPeaks(peaksIn(features,Math.max(0,from-7),to+7)),lm=gridMiss(around,left.bpm,Math.max(left.start,from-6),from),rm=gridMiss(around,right.bpm,to,Math.min(right.end,to+6));
     const near=around.filter(p=>p.t>=from&&p.t<to);if(!lm||!rm||near.length<3)return guess;
+    // At exactly double or half speed one grid fits both sides; the spacing of the attacks tells them apart.
+    const PL=60/left.bpm,PR=60/right.bpm,ratio=PL/PR;
+    if(Math.abs(ratio-2)<.12||Math.abs(ratio-.5)<.03){
+      const gaps=around.slice(1).map((p,i)=>({t:around[i].t,d:p.t-around[i].t})),side=(x,y)=>med(gaps.filter(g=>g.t>=x&&g.t<y).map(g=>g.d));
+      if(Math.abs(side(0,from)/PL-1)<.15&&Math.abs(side(to,Infinity)/PR-1)<.15){
+        const l=g=>Math.min(1,Math.abs(Math.log2(g.d/PL))),q=g=>Math.min(1,Math.abs(Math.log2(g.d/PR))),in_=gaps.filter(g=>g.t>=from&&g.t<to);
+        let c=in_.reduce((s,g)=>s+q(g),0),low=c,at=in_[0]?.t??guess;
+        in_.forEach((g,i)=>{c+=l(g)-q(g);if(c<low-1e-6&&in_[i+1]){low=c;at=in_[i+1].t}});return at}}
     let cost=near.reduce((s,p)=>s+rm(p.t),0),best=cost,at=near[0].t;
     for(let i=0;i<near.length;i++){cost+=lm(near[i].t)-rm(near[i].t);const t=near[i+1]?.t;if(t!=null&&cost<best-.12){best=cost;at=t}}
     // the shared beat already belongs to the new tempo
     const i=near.findIndex(p=>p.t===at);if(i>0&&rm(near[i-1].t)<.25&&Math.abs(near[i].t-near[i-1].t-60/right.bpm)<.05)at=near[i-1].t;
     return at;
   }
-  function tempoSections(windows,features,duration){
+  function tempoSections(windows,features,duration,begin=0){
     const good=windows.filter(w=>w.bpm!=null);
     if(!good.length)return [];
-    unifyLevels(good);
-    const sections=[];let current={...good[0],start:0,samples:[good[0]]};
+    unifyLevels(good,features);
+    const sections=[];let current={...good[0],start:begin,samples:[good[0]]};
     const finish=(s,end)=>{const hits=s.samples.filter(x=>x.confidence>=.30),use=hits.length?hits:s.samples;s.end=end;s.bpm=med(use.map(x=>x.bpm));s.confidence=mean(use.map(x=>x.confidence));return s};
     for(let i=1;i<good.length;i++){
       const w=good[i],prev=good[i-1],following=good[i+1];
@@ -330,7 +374,7 @@
     return at-Math.floor((at-s.start+.03)/period)*period;
   }
   function meterSections(s,times,peaks){
-    const period=60/s.bpm,tab=beatTable(times,peaks,period),cycles=cyclesFor(s.bpm,true),cuts=[];
+    const period=60/s.bpm,tab=beatTable(times,peaks,period),cycles=cyclesFor(s.bpm,true),cuts=[],ranked=peaks.map(p=>({...p,w:p.amp}));
     // beats after the last sound say nothing about the meter
     let n=times.length;while(n>8&&(!tab.x[0][n-1]||tab.x[2][n-1]<.3))n--;
     const split=(a,b,depth)=>{
@@ -338,8 +382,10 @@
       if(depth<6)for(let i=a+least;i<=b-least;i++){
         // cheap prefix sums: every beat can be tried as the change point
         const l=bestCycle(tab,a,i,cycles),r=bestCycle(tab,i,b,cycles);
-        if(!l.k||!r.k||l.k%r.k===0||r.k%l.k===0||Math.min(l.confidence,r.confidence)<.2)continue;
-        const cost=l.cost+r.cost+price;if(!best||cost<best.cost-1e-6)best={cost,i,l,r};
+        if(!l.k||!r.k||l.k===r.k||Math.min(l.confidence,r.confidence)<.2)continue;
+        // 2 against 4 is the same pattern at another length, so it has to be clearer
+        const kin=l.k%r.k===0||r.k%l.k===0;if(kin&&(l.k>4||r.k>4||r.confidence+l.confidence<.7))continue;
+        const cost=l.cost+r.cost+price+(kin?5:0);if(!best||cost<best.cost-1e-6)best={cost,i,l,r};
       }
       if(!best||best.cost>=whole.cost)return cuts.push({a,b,cy:whole});
       // start the new meter on one of its own downbeats, next to the change
@@ -347,7 +393,16 @@
       for(let d=0;d<best.r.k;d++){if(down(i+d)&&i+d<=b-6){i+=d;break}if(down(i-d)&&i-d>=a+6){i-=d;break}}
       split(a,i,depth+1);split(i,b,depth+1);
     };
-    split(0,n,0);
+    // subdivision first: straight eighths turning into triplets is a change of notation
+    // even when the beats themselves keep the same accents
+    const kind=times.map((t,i)=>{if(i+1>=n)return 0;const dt=times[i+1]-t;if(dt<.24||dt>3)return 0;const tol=Math.min(.055,dt*.1),own=nearPeak(ranked,t,.07)?.w||0;
+      return nearPeak(ranked,t+dt/3,tol)?.w>own*.045&&nearPeak(ranked,t+2*dt/3,tol)?.w>own*.045&&!(nearPeak(ranked,t+dt/2,tol*.7)?.w>own*.2)?1:0});
+    const edges=[0,n],fit=(c,m)=>c&&m-c?c*Math.log(c/m)+(m-c)*Math.log(1-c/m):0,sum=[0];for(let i=0;i<n;i++)sum.push(sum[i]+kind[i]);
+    for(let round=0;round<6;round++){let best=null;
+      for(let e=1;e<edges.length;e++){const a=edges[e-1],b=edges[e],all=fit(sum[b]-sum[a],b-a);
+        for(let i=a+8;i<=b-8;i++){const l=sum[i]-sum[a],r=sum[b]-sum[i],gain=fit(l,i-a)+fit(r,b-i)-all;if(Math.abs(l/(i-a)-r/(b-i))>.6&&gain>7&&(!best||gain>best.gain+1e-9))best={gain,i}}}
+      if(!best)break;edges.push(best.i);edges.sort((x,y)=>x-y)}
+    for(let e=1;e<edges.length;e++)split(edges[e-1],edges[e],0);
     const out=[];
     for(const c of cuts){const m=readMeter(times.slice(c.a,c.b),peaks,c.cy,s.bpm),down=Math.min(c.b-1,c.a+m.phase);
       const last=out.at(-1);
@@ -356,9 +411,9 @@
     if(out.length)out.at(-1).to=times.length;
     return out;
   }
-  function buildSections(windows,features,duration){
-    const tempo=tempoSections(windows,features,duration);
-    if(!tempo.length)return {sections:[normalizeSection({...empty(duration),start:0},duration)],beats:[]};
+  function buildSections(windows,features,duration,begin=0){
+    const tempo=tempoSections(windows,features,duration,begin);
+    if(!tempo.length)return {sections:[],beats:[]};
     const sections=[],beats=[];
     for(const s of tempo){
       s.anchor=firstBeat(features,s);
@@ -382,7 +437,11 @@
     // 2/4 against 4/4, or no evidence at all: follow a better supported neighbour at a
     // similar pulse, and keep the confidence low so the page still asks for a check
     sections.forEach((s,i)=>{for(const b of [sections[i-1],sections[i+1]]){if(!b?.bpm||!s.bpm||b.unit!==s.unit||b.meterConfidence<=s.meterConfidence||Math.abs(b.bpm/s.bpm-1)>.15)continue;
-      if(s.meterConfidence<.12||s.meter==='2/4'&&b.meter==='4/4'){s.meter=b.meter;s.meterConfidence=round(Math.min(s.meterConfidence,.35));break}}});
+      if(s.meterConfidence<.12||s.meter==='2/4'&&b.meter==='4/4'&&(s.meterConfidence<.3||s.end-s.start<9)){s.meter=b.meter;s.meterConfidence=round(Math.min(s.meterConfidence,.35));break}}});
+    for(let i=1;i<sections.length;i++){const a=sections[i-1],b=sections[i],bar=60/a.bpm*(parseInt(a.meter)/(a.unit==='dq'?3:1)),d=mod(b.anchor-a.anchor+bar/2,bar)-bar/2;
+      if(a.meter===b.meter&&a.unit===b.unit&&Math.abs(a.bpm/b.bpm-1)<.015&&(Math.abs(d)<.12||Math.min(a.meterConfidence,b.meterConfidence)<.2)){
+        const la=a.end-a.start,lb=b.end-b.start;if(b.meterConfidence>a.meterConfidence)a.anchor=b.anchor;
+        for(const k of ['bpm','confidence','meterConfidence'])a[k]=round((a[k]*la+b[k]*lb)/(la+lb));a.bpm=bpmRound(a.bpm);a.end=b.end;sections.splice(i--,1)}}
     return {sections,beats:[...new Set(beats)].sort((a,b)=>a-b)};
   }
   function trackBeats(features,sections,windows){
@@ -418,21 +477,35 @@
     if(signal?.aborted)throw abort();
     const f=scan.finish(),duration=f.duration;
     if(f.quiet||f.peaks.length<4){onProgress?.(1);return {...empty(duration),sections:[normalizeSection({...empty(duration),start:0},duration)]}};
-    const win=Math.min(duration,12),step=3.6,centers=[];
-    if(duration<=win)centers.push(duration/2);else{
-      for(let c=win/2;c<duration-win/2+.001;c+=step)centers.push(c);
-      const last=duration-win/2;if(last-centers[centers.length-1]>.5)centers.push(last)
+    // music on either side of a long pause is analysed on its own: the beat may well
+    // come back at another place, and the pause itself is no evidence of anything
+    const spans=[];let at=0;for(const [a,b] of f.silences){if(a-at>=3)spans.push([at,a]);at=b}if(duration-at>=3||!spans.length)spans.push([at,duration]);
+    const sections=[],beats=[];
+    for(const [from,to] of spans){
+      const long=to-from,win=Math.min(long,12),step=3.6,centers=[];
+      if(long<=win)centers.push(from+long/2);else{
+        for(let c=from+win/2;c<to-win/2+.001;c+=step)centers.push(c);
+        const last=to-win/2;if(last-centers[centers.length-1]>.5)centers.push(last)
+      }
+      const windows=[];
+      for(let i=0;i<centers.length;i++){
+        if(signal?.aborted)throw abort();
+        const c=centers[i],a=Math.max(from,c-win/2),b=Math.min(to,c+win/2);
+        windows.push({...estimateWindow(f,a,b),center:c,start:a,end:b});
+        onProgress?.(.68+.28*(from+(to-from)*(i+1)/centers.length)/duration);
+        if(i%3===0)await pause();
+      }
+      const part=buildSections(windows,f,to,from),before=sections.at(-1);
+      if(!part.sections.length)continue;
+      const first=part.sections[0],start=before?before.end:0;
+      // the pause keeps the previous speed going, marked as not observed
+      if(first.start-start>=4)sections.push(normalizeSection({...(before||first),start,silent:true,confidence:0,meterConfidence:0},first.start));
+      else first.start=start;
+      sections.push(...part.sections);beats.push(...part.beats);
     }
-    const windows=[];
-    for(let i=0;i<centers.length;i++){
-      if(signal?.aborted)throw abort();
-      const c=centers[i],a=Math.max(0,c-win/2),b=Math.min(duration,c+win/2);
-      windows.push({...estimateWindow(f,a,b),center:c,start:a,end:b});
-      onProgress?.(.68+.28*(i+1)/centers.length);
-      if(i%3===0)await pause();
-    }
-    const {sections,beats}=buildSections(windows,f,duration);
-    const good=sections.filter(s=>s.bpm),main=good.reduce((a,b)=>!a||b.end-b.start>a.end-a.start?b:a,null)||empty(duration);
+    if(!sections.length)sections.push(normalizeSection({...empty(duration),start:0},duration));
+    const tail=sections.at(-1);if(duration-tail.end>=4)sections.push(normalizeSection({...tail,start:tail.end,silent:true,confidence:0,meterConfidence:0},duration));else tail.end=round(duration);
+    const good=sections.filter(s=>s.bpm&&!s.silent),main=good.reduce((a,b)=>!a||b.end-b.start>a.end-a.start?b:a,null)||empty(duration);
     onProgress?.(1);
     return {bpm:main.bpm,meter:main.meter,unit:main.unit,key:null,confidence:main.confidence,meterConfidence:main.meterConfidence,anchor:main.anchor,beats,sections,duration:round(duration)};
   }
