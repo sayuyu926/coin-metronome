@@ -30,9 +30,10 @@ const tr=s=>global.I18n?.t(s)??s,
 const text=(tag,s,klass)=>{const x=document.createElement(tag);if(klass)x.className=klass;if(s!==undefined)x.textContent=s;return x};
 const el=(tag,attrs={},s)=>{const x=text(tag,s);for(const [k,v]of Object.entries(attrs)){if(v!==undefined&&v!==null)x.setAttribute(k,String(v))}return x};
 const button=(label,klass,fn)=>{const b=text('button',label,klass);b.type='button';if(fn)b.addEventListener('click',fn);return b};
+const NAME=260; // the same as for remembered songs and links (index.html)
 function contextOf(c={},duration){
  const type=['file','youtube','manual','demo'].includes(c.type||c.source)?c.type||c.source:'manual';
- return {type,source:type,name:typeof c.name==='string'?c.name.slice(0,180):'',...(typeof c.id==='string'?{id:c.id.slice(0,512)}:{}),...(validNum(c.duration)&&valueNum(c.duration)>0?{duration:valueNum(c.duration)}:validNum(duration)&&valueNum(duration)>0?{duration:valueNum(duration)}:{})};
+ return {type,source:type,name:typeof c.name==='string'?c.name.slice(0,NAME):'',...(typeof c.id==='string'?{id:c.id.slice(0,512)}:{}),...(validNum(c.duration)&&valueNum(c.duration)>0?{duration:valueNum(c.duration)}:validNum(duration)&&valueNum(duration)>0?{duration:valueNum(duration)}:{})};
 }
 function timesOf(a,duration){
  if(!Array.isArray(a)&&!ArrayBuffer.isView(a))return [];
@@ -50,7 +51,7 @@ function normalizeMap(raw,c={}){
   const a=valueNum(s.anchor);
   const confidence=validNum(s.confidence)?clamp(s.confidence,0,1):null;
   const meterConfidence=validNum(s.meterConfidence)?clamp(s.meterConfidence,0,1):null;
-  return {start,end:validNum(s.end)?valueNum(s.end):d,bpm:round(valueNum(s.bpm)),meter:s.meter,unit:s.meter==='free'?'q':s.unit,anchor:Number.isFinite(a)&&a>=-10&&a<=d+1?a:start,confidence,meterConfidence,...(s.manual?{manual:true}:s.unheard?{unheard:true}:s.silent?{silent:true}:{...(s.live?{live:true}:{}),...(s.guess?{guess:true}:{}),...(bpmOK(s.alt)?{alt:round(valueNum(s.alt))}:{})}),...(Array.isArray(s.beats)||ArrayBuffer.isView(s.beats)?{beats:timesOf(s.beats,d)}:{})};
+  return {start,end:validNum(s.end)?valueNum(s.end):d,bpm:round(valueNum(s.bpm)),meter:s.meter,unit:s.meter==='free'?'q':s.unit,anchor:Number.isFinite(a)&&a>=-10&&a<=d+1?a:start,confidence,meterConfidence,...(s.manual?{manual:true}:s.unheard?{unheard:true}:s.silent?{silent:true,...(s.hush?{hush:true}:{})}:{...(s.live?{live:true}:{}),...(s.guess?{guess:true}:{}),...(bpmOK(s.alt)?{alt:round(valueNum(s.alt))}:{})}),...(Array.isArray(s.beats)||ArrayBuffer.isView(s.beats)?{beats:timesOf(s.beats,d)}:{})};
  }).sort((a,b)=>a.start-b.start);
  // Cover the initial silence without losing the detected first downbeat anchor.
  if(sections[0].start>0)sections[0].start=0;
@@ -59,7 +60,7 @@ function normalizeMap(raw,c={}){
  const first=sections[0];
  return {duration:d,sections,...(raw.live?{live:true}:{}),...(Array.isArray(raw.observed)?{observed:raw.observed.filter(o=>Array.isArray(o)&&validNum(o[0])&&validNum(o[1])&&valueNum(o[1])>valueNum(o[0])).slice(0,MAX_ROWS).map(o=>[clamp(o[0],0,d),clamp(o[1],0,d)])}:{}),bpm:bpmOK(raw.bpm)?round(valueNum(raw.bpm)):first.bpm,meter:meterOK(raw.meter)?raw.meter:first.meter,unit:unitOK(raw.unit)?raw.unit:first.unit,...(validNum(raw.key)?{key:valueNum(raw.key)}:{}),confidence:validNum(raw.confidence)?clamp(raw.confidence,0,1):null,meterConfidence:validNum(raw.meterConfidence)?clamp(raw.meterConfidence,0,1):null,anchor:validNum(raw.anchor)?valueNum(raw.anchor):first.anchor,beats:timesOf(raw.beats,d)};
 }
-const confidenceText=c=>c==null?'未知':c>=.68?'較高':c>=.38?'中等':'需核對';
+const confidenceText=c=>c==null?'未知':c>=.68?'較高':c>=.55?'中等':'需核對';
 function mount(options={}){
  const host=options.element||document.getElementById('map-ui');
  if(!host)throw Error('RhythmMapUI: 找不到 #map-ui');
@@ -146,7 +147,7 @@ function mount(options={}){
  const saves=text('section',undefined,'rm-box rm-saves');
  saves.append(text('h2','儲存時間軸'));
  const nameLabel=text('label','名稱');nameLabel.htmlFor='rm-name';
- const saveName=el('input',{id:'rm-name',type:'text',maxlength:100,placeholder:'例如：練習曲版本 1',autocomplete:'off'});
+ const saveName=el('input',{id:'rm-name',type:'text',maxlength:NAME,placeholder:'例如：練習曲版本 1',autocomplete:'off'});
  nameLabel.append(saveName);
  const exportBar=text('div',undefined,'rm-pair-buttons');
  const save=button('儲存到本機','y',saveLocal),exportB=button('匯出 JSON','',exportMap);
@@ -266,7 +267,7 @@ function mount(options={}){
   setPosition(sec);options.onSeek?.(sec);
  }
  function markManual(s){
-  s.manual=true;s.confidence=null;s.meterConfidence=null;delete s.beats;for(const k of ['live','unheard','silent','guess','alt'])delete s[k];
+  s.manual=true;s.confidence=null;s.meterConfidence=null;delete s.beats;for(const k of ['live','unheard','silent','hush','guess','alt'])delete s[k];
  }
  function recalc(){
   if(!map)return;
@@ -346,7 +347,7 @@ function mount(options={}){
    row.classList.toggle('rm-active',activeIndex()===i);
    const hdr=text('div',undefined,'rm-seg-head');
    const title=text('div',undefined,'rm-seg-head-label');title.append(text('b',(i+1)+'. '+fmt(s.start,true)+'–'+fmt(s.end,true)));
-   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':s.silent?(count>1?'聽不到拍點，沿用鄰近速度':'聽不到拍點，沿用原本的速度'):'速度信心 '+confidenceText(s.confidence)+(s.alt?'・也可能是 '+s.alt+' BPM':'')+(s.guess?'・拍號待確認':s.meterConfidence!=null&&!s.unheard&&!s.silent?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
+   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':s.silent&&s.hush?(count>1?'靜音，沿用鄰近速度':'靜音，沿用原本的速度'):s.silent?(count>1?'聽不到拍點，沿用鄰近速度':'聽不到拍點，沿用原本的速度'):'速度信心 '+confidenceText(s.confidence)+(s.alt?'・也可能是 '+s.alt+' BPM':'')+(s.guess?'・拍號待確認':s.meterConfidence!=null&&!s.unheard&&!s.silent?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
    const go=button('跳至','',()=>seek(s.start));
    const rem=button('合併','',()=>removeSegment(i));rem.disabled=i===0||count===1;rem.title='移除此段，併入前一段';
    hdr.append(title,go,rem);row.append(hdr);
@@ -399,7 +400,7 @@ function mount(options={}){
  }
  saved.addEventListener('change',()=>{load.disabled=delSaved.disabled=!saved.value});
  function writeSaved(arr){try{global.localStorage.setItem(STORE,JSON.stringify(arr));return true}catch(e){showStatus('本機儲存空間不足或不可用，請改用匯出 JSON 備份。',true);return false}}
- function getName(){return (typedName(saveName)||context.name||'未命名時間軸').slice(0,100)}
+ function getName(){return (typedName(saveName)||context.name||'未命名時間軸').slice(0,NAME)}
  function saveLocal(){
   flush();
   if(!map)return;
@@ -446,7 +447,7 @@ function mount(options={}){
    const data=JSON.parse(await file.text());
    if(data.format!==FORMAT||data.version!==1)throw Error('不是支援的節拍時間軸 JSON 格式。');
    const imported=normalizeMap(data.map,data.context);
-   waiting=null;map=imported;context=contextOf(data.context,map.duration);currentSaveId=null;dirty=true;page=0;fillName(saveName,typeof data.name==='string'?data.name.slice(0,100):context.name);
+   waiting=null;map=imported;context=contextOf(data.context,map.duration);currentSaveId=null;dirty=true;page=0;fillName(saveName,typeof data.name==='string'?data.name.slice(0,NAME):context.name);
    render();notifyChange();if(MODES.includes(data.mode))setMode(data.mode,{notify:true});
    showStatus('已匯入時間軸。請儲存或載入相符的音樂來源。');
   }catch(e){showStatus('匯入失敗：'+(e.message||'格式錯誤'),true)}

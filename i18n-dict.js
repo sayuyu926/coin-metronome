@@ -538,10 +538,13 @@ BPM 必須介於 20–300。|BPM must be between 20 and 300.|BPM は 20〜300 �
 已在 {t-} 新增段落。|Section added at {t-}.|{t-} に区間を追加しました。|Abschnitt bei {t-} eingefügt.
 手動修正|Corrected by you|手動で修正|Von dir korrigiert
 尚未聆聽，暫用鄰近速度|Not heard yet; uses nearby tempo|未聞き取り・近くのテンポを仮使用|Noch nicht gehört; Tempo von nebenan
+靜音，沿用鄰近速度|Silence; uses nearby tempo|無音のため近くのテンポを使用|Stille; Tempo von nebenan
+靜音，沿用原本的速度|Silence; your tempo is kept|無音のため元のテンポのまま|Stille; Tempo bleibt
 聽不到拍點，沿用原本的速度|No beat heard; your tempo is kept|拍が聞こえないため元のテンポのまま|Kein Schlag hörbar; Tempo bleibt
 這個音檔聽不出可靠的拍點。|No reliable beat was heard in this file.|このファイルからは確かな拍を聞き取れませんでした。|In dieser Datei war kein verlässlicher Schlag zu hören.
 聽不出可靠的拍點，已保留原本的速度與拍號。|No reliable beat was heard; your tempo and meter are kept.|確かな拍を聞き取れなかったため、元のテンポと拍子のままです。|Kein verlässlicher Schlag zu hören; Tempo und Taktart bleiben, wie sie waren.
 聽不出可靠的拍點，已保留原本的速度與拍號。可以自己設定，或換一段清楚一點的音樂。|No reliable beat was heard; your tempo and meter are kept. Set them yourself, or try music with a clearer beat.|確かな拍を聞き取れなかったため、元のテンポと拍子のままです。自分で設定するか、拍のはっきりした音楽で試してください。|Kein verlässlicher Schlag zu hören; Tempo und Taktart bleiben. Bitte selbst einstellen oder deutlichere Musik versuchen.
+已記住。清單裡已有另一首「{n=}」，這首存成「{m=}」。|Saved. Your list already has another song called “{n=}”, so this one is saved as “{m=}”.|保存しました。一覧に別の曲「{n=}」があるため、この曲は「{m=}」として保存しました。|Gespeichert. In Ihrer Liste gibt es schon ein anderes Lied „{n=}“, deshalb heißt dieses „{m=}“.
 清單裡另一首「{n=}」沒有更動。|The other song called “{n=}” in your list was not changed.|一覧にある別の曲「{n=}」は変更していません。|Das andere Lied „{n=}“ in Ihrer Liste bleibt unverändert.
 聽不到拍點，沿用鄰近速度|No beat heard; uses nearby tempo|拍が聞こえず近くのテンポを使用|Kein Schlag hörbar; Tempo von nebenan
 速度信心 {c*}|tempo confidence {c*}|テンポの信頼度：{c*}|Tempo-Sicherheit: {c*}
