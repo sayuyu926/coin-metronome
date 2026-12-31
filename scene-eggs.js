@@ -3,66 +3,80 @@
    draw() paints what was chosen. Nothing here makes a sound or changes a setting. */
 (global=>{
 'use strict';
-/* every: checked on the first beat of every 4th or 8th bar · chance: then a dice roll ·
-   bars and sec: both must have been played since the last one ended */
-const LEVELS={off:null,low:{every:8,chance:.5,bars:8,sec:45},mid:{every:4,chance:.5,bars:8,sec:30}};
-const dry=w=>w!=='rain'&&w!=='storm',clear=w=>w==='clear'||w==='cloudy';
-/* what may appear where; e: place, weather, night, pet, items, sky (false: the stage is too low to show any) */
-const KINDS={
-  butterfly:e=>e.place!=='town'&&!e.night&&clear(e.weather),
-  squirrel:e=>e.place==='forest'&&!e.night&&dry(e.weather)&&e.weather!=='snow',
-  leaves:e=>e.place==='forest'&&e.weather!=='snow',
-  spirit:e=>e.place==='forest'&&e.night&&dry(e.weather),
-  rabbit:e=>e.place!=='town'&&(e.weather==='snow'||e.place==='forest'&&e.night&&dry(e.weather)),
-  passer:e=>e.place==='town'&&e.weather!=='storm',
-  stray:e=>e.place==='town'&&e.weather!=='storm',
-  pigeons:e=>e.place==='town'&&!e.night&&dry(e.weather),
-  ducks:e=>e.place==='river'&&e.weather!=='storm'&&e.weather!=='snow',
-  dragonfly:e=>e.place==='river'&&!e.night&&clear(e.weather),
-  star:e=>e.night&&clear(e.weather)&&e.sky!==false,
-  lantern:e=>e.place==='river'&&e.night&&dry(e.weather)&&e.weather!=='snow',
-  greet:()=>true,
-  dance:()=>true,
-  treasure:e=>e.items==='coin',
-  pet:e=>e.pet!=='none'};
+/* seconds of playing from the end of one surprise to the next; it then waits for a first beat */
+const LEVELS={off:null,low:[40,60],mid:[20,40],high:[10,20]},FIRST=[10,15];
+const ANY=['clear','cloudy','fog','rain','storm','snow'],DRY=['clear','cloudy','fog','snow'],FAIR=['clear','cloudy'],NOSNOW=['clear','cloudy','fog'];
+/* what may appear where. One line is one way to meet it, and everything on that line must hold; what is not named does not
+   matter. The album shows the same lines as hints. sky: the stage is high enough to show some of it */
+const WHERE={
+  butterfly:[{place:['forest','river'],weather:FAIR,time:'day'}],
+  squirrel:[{place:['forest'],weather:NOSNOW,time:'day'}],
+  leaves:[{place:['forest'],weather:['clear','cloudy','fog','rain','storm']}],
+  spirit:[{place:['forest'],weather:DRY,time:'night'}],
+  rabbit:[{place:['forest'],weather:DRY,time:'night'},{place:['forest','river'],weather:['snow']}],
+  passer:[{place:['town'],weather:['clear','cloudy','fog','rain','snow']}],
+  stray:[{place:['town'],weather:['clear','cloudy','fog','rain','snow']}],
+  pigeons:[{place:['town'],weather:DRY,time:'day'}],
+  ducks:[{place:['river'],weather:['clear','cloudy','fog','rain']}],
+  dragonfly:[{place:['river'],weather:FAIR,time:'day'}],
+  star:[{weather:FAIR,time:'night',sky:true}],
+  lantern:[{place:['river'],weather:NOSNOW,time:'night'}],
+  greet:[{}],
+  dance:[{}],
+  treasure:[{items:'coin'}],
+  pet:[{pet:true}]};
+const meets=(w,e)=>(!w.place||w.place.includes(e.place))&&(!w.weather||w.weather.includes(e.weather))&&(!w.time||w.time===(e.night?'night':'day'))&&(!w.sky||e.sky!==false)&&(!w.items||w.items===e.items)&&(!w.pet||e.pet!=='none');
+const KINDS=Object.fromEntries(Object.entries(WHERE).map(([k,l])=>[k,e=>l.some(w=>meets(w,e))]));
 const eligible=e=>Object.keys(KINDS).filter(k=>KINDS[k](e));
 
+/* How long one lasts, in boxes: whole bars, 1, 2, 4, 8 … of them, as near to four seconds as they come and within two to six.
+   A bar longer than that would keep it on screen for too long: then whole beats. per: boxes per beat of the BPM */
+const span=({cells,len,per=1,free=false})=>{
+  const fit=(unit,sec)=>{let best=0;for(let m=1;m*sec<=6.001;m*=2)if(m*sec>=1.999&&(!best||Math.abs(m*sec-4)<Math.abs(best*sec-4)))best=m;return best*unit};
+  const beat=Number.isInteger(per)&&per>0?per:1,bar=free?beat:cells;
+  return fit(bar,bar*len)||Math.max(1,Math.floor(6.001/(beat*len)))*beat};
+
 /* beat(b): once for every beat box that is shown, with its audio-clock time.
-   b: t, n (running number), cell, cells (per bar), len (seconds per box), bpm, key (meter + unit + grouping), free, scene */
-function director({random=Math.random,levels=LEVELS}={}){
+   b: t, n (running number), cell, cells (per bar), len (seconds per box), per, bpm, key (meter + unit + grouping), free, scene
+   clock: milliseconds of the wall clock, to tell a pause from the end of a practice */
+const REST=10*60e3;
+function director({random=Math.random,levels=LEVELS,clock=Date.now}={}){
   let level='low';
   // switched off: gone at once, not with the next beat
   const d={get level(){return level},set level(v){level=v;if(!levels[v])end()},random,egg:null,log:null};
-  let prev=null,bars=null,base=0,sinceBars=0,sinceSec=0,lastKind='';
-  const end=()=>{if(d.egg){d.egg=null;sinceBars=0;sinceSec=0}},sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level]&&KINDS[d.egg.kind](scene);
-  const same=(b,p)=>{const k=b.n-p.n;return k>=1&&b.key===p.key&&b.cells===p.cells&&(p.cell+k)%p.cells===b.cell&&Math.abs(b.t-p.t-k*p.len)<=Math.max(.06,p.len*.3)&&Math.abs(b.bpm/base-1)<=.04?k:0};
-  /* pause, seek, clock jump: whatever is shown ends and a new phrase is counted from the next first beat;
-     the time since the last surprise is kept. now: a surprise that began less than a second ago was only
+  /* played: seconds played since the last one ended · luck: where in the range of the level the next one is due,
+     so that another level only moves it · first: none yet in this practice */
+  let prev=null,bars=null,played=0,lastKind='',first=true,luck=null,rested=null;
+  const end=()=>{if(d.egg){d.egg=null;played=0;luck=null}},sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level]&&KINDS[d.egg.kind](scene);
+  // the count goes on, also with another tempo; what is shown then simply moves at the new one
+  const same=(b,p)=>{const k=b.n-p.n;return k>=1&&b.key===p.key&&b.cells===p.cells&&(p.cell+k)%p.cells===b.cell&&Math.abs(b.t-p.t-k*p.len)<=Math.max(.06,p.len*.3)?k:0};
+  /* pause, seek, clock jump: whatever is shown ends and one whole bar must be heard before the next;
+     the time played since the last surprise is kept. now: a surprise that began less than a second ago was only
      started because the jump was not known yet; it does not count */
-  d.stop=now=>{const e=d.egg,undo=e&&now-e.t<1;sync();if(undo)({sinceBars,sinceSec,lastKind}=e.old)};
+  d.stop=now=>{const e=d.egg,undo=e&&now-e.t<1;if(prev)rested=clock();sync();if(undo)({played,lastKind,first,luck}=e.old)};
   /* the scene was changed by hand: do not wait for the next beat either */
   d.look=scene=>{if(d.egg&&!fits(scene))end()};
+  /* seconds until the next one is due; the bar still to be waited for is part of the range where it fits in */
+  d.due=(bar=0)=>{const L=first?FIRST:levels[level];if(!L)return Infinity;if(luck==null)luck=random0();return L[0]+luck*Math.max(0,L[1]-L[0]-bar)-played};
   d.beat=b=>{
-    const k=prev?same(b,prev):0;
-    if(!k){sync();base=b.bpm}else{sinceSec+=b.t-prev.t}
-    const crossed=k?Math.floor((prev.cell+k)/b.cells):0;prev=b;sinceBars+=crossed;
-    if(d.egg&&(b.n>=d.egg.start+d.egg.cells||!fits(b.scene)))end();
-    if(b.cell!==0){if(bars!=null)bars+=crossed;return null}
-    // free time has no bars: count four beats as one
-    const per=b.free?4:1;
+    // stopped for longer than a pause: a new practice, with a first surprise of its own
+    if(!prev&&rested!=null){if(clock()-rested>=REST){first=true;played=0;luck=null}rested=null}
+    const k=prev?same(b,prev):0,on=!!levels[level]&&!b.scene.calm;
+    if(!k)sync();else if(on)played+=b.t-prev.t;
+    const crossed=k?Math.floor((prev.cell+k)/b.cells):0;prev=b;
+    if(d.egg&&(b.n>=d.egg.start+d.egg.cells||!fits(b.scene)||b.t-d.egg.t+(d.egg.start+d.egg.cells-b.n)*b.len>9))end();
+    if(bars!=null)bars+=crossed;
+    if(b.cell!==0)return null;
     if(bars==null){bars=0;return null}
-    bars+=crossed;
-    const L=levels[d.level];
-    if(!L||b.scene.calm||d.egg||bars%(L.every*per)||sinceBars<L.bars*per||sinceSec<L.sec)return null;
-    if(random0()>=L.chance)return null;
+    if(!on||d.egg||bars<1||d.due(b.free?b.len:b.cells*b.len)>1e-6)return null;
     const all=eligible(b.scene),pool=all.length>1?all.filter(x=>x!==lastKind):all;
     return start(pool[Math.floor(random0()*pool.length)],b)};
   const random0=()=>d.random();
-  /* one or two bars; more only when bars are too short to see anything */
-  const length=(cells,len)=>{let m=1;while(m*cells*len<1.9&&m<16)m*=2;return m*cells};
-  const start=(kind,b)=>{const old={sinceBars,sinceSec,lastKind};lastKind=kind;d.egg={kind,start:b.n,cells:length(b.free?4:b.cells,b.len),bar:b.free?4:b.cells,place:b.scene.place,seed:Math.floor(random0()*1e6),t:b.t,old};d.log?.push({...d.egg,old:undefined,t:b.t,cell:b.cell,bars,bpm:b.bpm});return d.egg};
-  /* for tests and previews: the next bar line starts it, still on the beat */
-  d.force=kind=>{const old=d.beat;d.beat=b=>{const r=old(b);if(b.cell===0&&KINDS[kind](b.scene)){d.beat=old;return start(kind,b)}return r}};
+  const start=(kind,b,forced=false)=>{const old={played,lastKind,first,luck};lastKind=kind;first=false;luck=null;d.egg={kind,start:b.n,cells:span(b),bar:b.free?1:b.cells,place:b.scene.place,seed:Math.floor(random0()*1e6),t:b.t,forced,seen:0,old};d.log?.push({...d.egg,old:undefined,cell:b.cell,bars,bpm:b.bpm,len:b.len,first:old.first,played:old.played});return d.egg};
+  /* it was really on screen for that long. Tells its name once, when a whole second is reached: then it counts as found */
+  d.seen=sec=>{const e=d.egg;if(!e||e.forced||e.seen>=1)return null;e.seen+=sec;return e.seen>=1?e.kind:null};
+  /* for tests: the next bar line starts it, still on the beat. Never counts as found */
+  d.force=kind=>{const old=d.beat;d.beat=b=>{const r=old(b);if(b.cell===0&&KINDS[kind](b.scene)){d.beat=old;return start(kind,b,true)}return r}};
   /* what to paint at beat n + frac; per = boxes per beat of the BPM */
   d.now=(n,frac,per)=>{const e=d.egg;if(!e)return null;const c=n+frac-e.start;if(c<0||c>=e.cells)return null;return{kind:e.kind,seed:e.seed,p:c/e.cells,beat:c/per,beats:e.cells/per}};
   return d}
@@ -224,6 +238,25 @@ const cut=(i,x,w,h,key)=>{const id='cut'+key+x;if(cache[id]?.src===i)return cach
 const bubble=(g,name,x,y,a=1)=>{const c=sprite(name,0,null,'bubble'),w=c.width+12,h=c.height+10;dotRect(g,'#2a1c30',x+2,y-2,w-4,h+4,a);dotRect(g,'#2a1c30',x,y,w,h,a);dotRect(g,'#fffdf4',x+2,y,w-4,h,a);dotRect(g,'#fffdf4',x+2,y+2,w-4,h-4,a);dotRect(g,'#2a1c30',x+w-10,y+h+2,6,4,a);dotRect(g,'#fffdf4',x+w-9,y+h,4,4,a);g.globalAlpha=a;g.drawImage(c,Math.round(x+6),Math.round(y+5));g.globalAlpha=1};
 /* the character faces us: once for a greeting, every other beat in a dance */
 const pose=k=>!k?null:k.kind==='greet'?(k.beat<Math.min(2,k.beats/2)?{front:true}:null):k.kind==='dance'?{front:Math.floor(k.beat)%2===0,hop:hop(k.beat)*7}:k.kind==='pet'?{pet:hop(k.beat)*12}:null;
-const api={LEVELS,KINDS,eligible,director,draw,pose};
+/* one still picture for the album, from the same drawings as in the scenery: painted on an empty little stage and cut out.
+   sheet(name): a picture from assets, or null while it is loading; then nothing is painted yet and the answer is false.
+   gray: only its outline */
+const STILL={star:[.28,220,240],leaves:[.62,90],butterfly:[.5,150],lantern:[.85,272],ducks:[.7,520],pigeons:[.02,520],passer:[.62],treasure:[.42]};
+const icon=(canvas,kind,{sheet,who=1,skin=0,pet='cat',gray=null})=>{
+  const [p=.5,W=320,H=260]=STILL[kind]||[],G=kind==='star'?230:200,man='chars/'+who+skin+'0',friend=pet==='none'?'cat':pet;
+  let ready=true;const get=n=>{const i=sheet(n);if(!i)ready=false;return i};
+  const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true}),e={W,H,G,hx:190,up:0,pup:0,petX:120,L:[255,255,255],lk:'still',sheet:get,others:[who%6+1]},s={bpm:100,pet:friend,egg:{kind,seed:kind==='star'?3:7,p,beat:kind==='pigeons'?.25:2.25,beats:4}};
+  if(kind==='greet'||kind==='dance'){const i=get(man);if(i)g.drawImage(i,0,0,128,128,e.hx-64,G-124,128,128)}
+  if(kind==='pet'){const i=get(friend);if(i)g.drawImage(i,0,0,128,96,e.petX-64,G-90,128,96)}
+  for(const l of ['sky','far','water','front'])draw(l,g,s,e);
+  if(!ready)return false;
+  const d=g.getImageData(0,0,W,H),a=d.data;let x0=W,y0=H,x1=-1,y1=-1;
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++){const i=(y*W+x)*4;if(gray){a[i+3]=a[i+3]>110?255:0;[a[i],a[i+1],a[i+2]]=gray}if(a[i+3]>110){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y}}
+  if(gray)g.putImageData(d,0,0);if(x1<0)return false;
+  const w=x1-x0+1,h=y1-y0+1,q=canvas.getContext('2d'),room=Math.min((canvas.width-8)/w,(canvas.height-8)/h),z=room>=1?Math.min(3,Math.floor(room*2)/2):room;
+  q.clearRect(0,0,canvas.width,canvas.height);
+  if(!gray){const dark=WHERE[kind][0].time==='night',b=q.createLinearGradient(0,0,0,canvas.height);b.addColorStop(0,dark?'#141d49':'#a3d6f5');b.addColorStop(1,dark?'#3a4a86':'#dff2f6');q.fillStyle=b;q.fillRect(0,0,canvas.width,canvas.height)}
+  q.imageSmoothingEnabled=z<1;q.drawImage(c,x0,y0,w,h,Math.round((canvas.width-w*z)/2),Math.round((canvas.height-h*z)/2),Math.round(w*z),Math.round(h*z));return true};
+const api={LEVELS,FIRST,REST,WHERE,KINDS,eligible,span,director,draw,pose,icon};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else global.SceneEggs=api;
 })(typeof globalThis!=='undefined'?globalThis:this);

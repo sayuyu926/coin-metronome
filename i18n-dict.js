@@ -318,7 +318,65 @@ Deezer 資料|From Deezer|Deezer の情報|Von Deezer
 關閉彩蛋|Off|なし|Aus
 低頻|Rare|たまに|Selten
 中頻|Often|ときどき|Öfter
-每隔幾個樂句，偶爾會在強拍出現小動畫；不會發出聲音。|Now and then a small animation appears on a strong beat between phrases. It makes no sound.|フレーズの区切りの強拍に、ときどき小さなアニメーションが現れます。音は出ません。|Ab und zu erscheint auf einem betonten Schlag eine kleine Animation. Sie macht kein Geräusch.
+高頻|Very often|よく|Oft
+大約每隔 {a-} 秒，會在小節第一拍出現小動畫；不會發出聲音。|About every {a-} seconds a small animation appears on the first beat of a bar. It makes no sound.|およそ{a-}秒ごとに、小節の1拍目で小さなアニメーションが現れます。音は出ません。|Etwa alle {a-} Sekunden erscheint auf der ersten Zählzeit eine kleine Animation. Sie macht kein Geräusch.
+彩蛋已關閉，收藏紀錄會保留。|Surprises are off. What you have found is kept.|サプライズはオフです。集めた記録は残ります。|Überraschungen sind aus. Deine Funde bleiben erhalten.
+冒險收藏冊|Adventure Album|冒険図鑑|Abenteueralbum
+彩蛋預覽|Preview|プレビュー|Vorschau
+收藏冊頁面|Album pages|図鑑のページ|Seiten des Albums
+收藏冊|Album|図鑑|Album
+收集進度|Progress|進み具合|Fortschritt
+已收集 {a-}|Found {a-}|発見 {a-}|Gefunden: {a-}
+16 種彩蛋全部收集完成！|All 16 found!|16種類コンプリート！|Alle 16 gefunden!
+篩選彩蛋|Filter surprises|絞り込み|Überraschungen filtern
+全部|All|すべて|Alle
+已收集|Found|発見済み|Gefunden
+未收集|Not found|未発見|Noch offen
+清除收藏紀錄|Clear the album|記録を消す|Album leeren
+確定要清除全部收藏紀錄嗎？清除後無法復原。|Clear everything you have found? This cannot be undone.|集めた記録をすべて消しますか？元に戻せません。|Alle Funde löschen? Das lässt sich nicht rückgängig machen.
+保留紀錄|Keep them|残す|Behalten
+確定清除|Clear all|すべて消す|Alles löschen
+回到收藏冊|Back to the album|図鑑に戻る|Zurück zum Album
+上一個|Previous|前へ|Zurück
+下一個|Next|次へ|Weiter
+選擇彩蛋|Choose a surprise|サプライズを選ぶ|Überraschung wählen
+彩蛋預覽畫面|Preview of the surprise|プレビュー画面|Vorschau der Überraschung
+蝴蝶|Butterflies|ちょう|Schmetterlinge
+松鼠|Squirrel|りす|Eichhörnchen
+落葉|Falling leaves|落ち葉|Herbstlaub
+森林精靈|Forest spirit|森の精|Waldgeist
+兔子|Rabbit|うさぎ|Hase
+旅人|Traveller|旅人|Wanderer
+流浪貓狗|Stray cat or dog|のら猫・のら犬|Streuner
+鴿子|Pigeons|はと|Tauben
+鴨群|Ducks|かもの群れ|Entenschar
+蜻蜓|Dragonfly|とんぼ|Libelle
+流星|Shooting stars|流れ星|Sternschnuppen
+水上燈籠|Floating lanterns|灯ろう流し|Laternen im Fluss
+角色打招呼|A greeting|あいさつ|Ein Gruß
+角色跳舞|A little dance|ダンス|Ein Tänzchen
+發現寶物|Treasure|宝物発見|Schatzfund
+寵物示愛|A loving pet|ペットの愛情|Tierliebe
+任何場景|Any scene|どの場面でも|Jede Szene
+任何天氣|Any weather|どの天気でも|Jedes Wetter
+任何時段|Any time|いつでも|Jede Tageszeit
+清晨到黃昏|Dawn to dusk|朝から夕方|Morgen bis Abend
+其他|Also|その他|Außerdem
+要開啟收集金幣|Coin collecting is on|コイン集めをオンに|Münzen sammeln ist an
+要有同伴|A companion walks along|相棒と一緒に|Ein Begleiter ist dabei
+場景畫面要夠高，看得到天空|The scene is tall enough to show the sky|空が見える高さの画面で|Die Szene ist hoch genug für den Himmel
+出現條件|When it appears|現れる条件|Wann es erscheint
+或者|or|または|oder
+發現 {n-} 次|Found {n-}×|{n-}回発見|{n-}× gefunden
+首次發現|First found|初めて発見|Zuerst gefunden
+累積發現|Times found|発見回数|Wie oft gefunden
+{n-} 次|{n-}×|{n-}回|{n-}×
+還沒有收集到彩蛋。開啟彩蛋並播放節拍器，就有機會遇到。|Nothing found yet. Turn surprises on and play the metronome to meet some.|まだ何も見つけていません。サプライズをオンにしてメトロノームを鳴らすと出会えます。|Noch nichts gefunden. Schalte Überraschungen ein und lass das Metronom laufen.
+全部都收集到了！|Everything is found!|すべて見つけました！|Alles gefunden!
+還沒有收集到。符合下面的條件時，播放節拍器就有機會遇到。|Not found yet. Play the metronome when the conditions below are met.|まだ見つけていません。下の条件でメトロノームを鳴らすと出会えます。|Noch nicht gefunden. Lass das Metronom laufen, wenn die Bedingungen unten passen.
+系統已設定減少動態效果，這裡只顯示靜態圖。|Your system asks for reduced motion, so this is a still picture.|端末が「視差効果を減らす」設定のため、静止画で表示します。|Dein System wünscht weniger Bewegung, daher siehst Du ein Standbild.
+依照目前的速度與拍號播放。預覽不會計入收藏，也不影響正在播放的節拍器。|Shown at the current tempo and meter. Previews do not count as found and do not affect the metronome.|今のテンポと拍子で表示します。プレビューは記録に入らず、メトロノームにも影響しません。|Läuft im aktuellen Tempo und Takt. Die Vorschau zählt nicht als Fund und stört das Metronom nicht.
+發現新彩蛋|New find|新発見|Neu entdeckt
 系統已設定減少動態效果，彩蛋不會出現。|Your system asks for reduced motion, so these stay off.|端末が「視差効果を減らす」設定のため、表示されません。|Dein System wünscht weniger Bewegung, daher bleiben sie aus.
 選擇地點|Choose a place|場所を選ぶ|Ort wählen
 用我現在的位置|Use my location|現在地を使う|Meinen Standort nutzen

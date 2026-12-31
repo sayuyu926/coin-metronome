@@ -80,11 +80,11 @@ const Scene = (() => {
     g.putImageData(d,0,0);return puffs[seed]=c};
   const tinted={};const tintCloud=(seed,col,key)=>{const k=seed+key;if(tinted[k])return tinted[k];const s=cloud(seed),[c,g]=mk(s.width,s.height);g.drawImage(s,0,0);g.globalCompositeOperation='multiply';g.fillStyle=css(col);g.fillRect(0,0,c.width,c.height);g.globalCompositeOperation='destination-in';g.drawImage(s,0,0);const ks=Object.keys(tinted);if(ks.length>60)delete tinted[ks[0]];return tinted[k]=c};
 
-  const Scene=canvas=>{ const g=canvas.getContext('2d',{alpha:false});let W=960,H=500,zoom=1,T=0,last=0,D=0,lastPos=null,pops=[],dust=[],fish=null,seen=-1,flash=0,nextFlash=6,wx=null,cloudA=0,sprites={},bgc={key:''},mir=null,mirg=null;
+  const Scene=(canvas,size=null)=>{ const g=canvas.getContext('2d',{alpha:false});let W=960,H=500,zoom=1,T=0,last=0,D=0,lastPos=null,pops=[],dust=[],fish=null,seen=-1,flash=0,nextFlash=6,wx=null,cloudA=0,sprites={},bgc={key:''},mir=null,mirg=null;
     /* one drop, pixel by pixel in its own axis: a point that swells into a round end */
     const CW=[0,2,14,8,2,10,8],sweat=(x0,y0,ang,dist,z)=>{const L=23*z,rr=6.8*z,c=Math.cos(ang),n=Math.sin(ang),x1=x0-c*dist,y1=y0+n*dist,at=(px,py)=>{const dx=px-x1,dy=py-y1,a=-dx*c+dy*n,b=dx*n+dy*c,q=L-rr;if(a<0)return 9;const w=a<q?rr*Math.pow(a/q,1.25):Math.sqrt(Math.max(0,rr*rr-(a-q)**2));return a>L?9:Math.abs(b)-w};
       const cx=Math.round(x1-c*L/2),cy=Math.round(y1+n*L/2),m=Math.ceil(L*.75)+2;for(let y=cy-m;y<=cy+m;y++)for(let x=cx-m;x<=cx+m;x++){const v=at(x,y);let k='';if(v<=0)k=at(x-2,y-2)>0&&at(x+1,y+1)<0?'#d6f1ff':at(x+2,y+2)>0?'#2f8fe0':'#56b4f5';else if(at(x-1,y)<=0||at(x+1,y)<=0||at(x,y-1)<=0||at(x,y+1)<=0)k='#173f78';if(k){g.fillStyle=k;g.fillRect(x,y,1,1)}}};
-    const fit=()=>{const w=canvas.parentElement.clientWidth;if(!w)return;const p=canvas.parentElement.clientHeight||400;zoom=Math.max(w<700?.75:1,Math.ceil(p/540*4)/4);const h=Math.ceil(p/zoom),nw=Math.ceil(w/zoom);if(canvas.width!=nw||canvas.height!=h){canvas.width=W=nw;canvas.height=H=h}canvas.style.width=W*zoom+'px';canvas.style.height=H*zoom+'px';g.imageSmoothingEnabled=false};
+    const fit=()=>{if(size){const {w,h}=size();if(canvas.width!=w||canvas.height!=h){canvas.width=W=w;canvas.height=H=h;g.imageSmoothingEnabled=false}return}const w=canvas.parentElement.clientWidth;if(!w)return;const p=canvas.parentElement.clientHeight||400;zoom=Math.max(w<700?.75:1,Math.ceil(p/540*4)/4);const h=Math.ceil(p/zoom),nw=Math.ceil(w/zoom);if(canvas.width!=nw||canvas.height!=h){canvas.width=W=nw;canvas.height=H=h}canvas.style.width=W*zoom+'px';canvas.style.height=H*zoom+'px';g.imageSmoothingEnabled=false};
     fit();const ro=new ResizeObserver(fit);ro.observe(canvas.parentElement);
     const R=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
     /* sprite sheets take on the colour of the light, a little less than the scenery so they stay readable */
@@ -99,7 +99,7 @@ const Scene = (() => {
     const castle=(col,off)=>{const x=Math.round(W*.62-off);g.fillStyle=col;[[0,60,150,120],[-14,20,34,160],[62,-18,40,200],[136,34,32,146]].forEach(([a,b,w,h])=>{g.fillRect(x+a,150+b,w,h);for(let i=0;i<w-4;i+=10)g.fillRect(x+a+i,143+b,6,8)});[[-14,20,34],[62,-18,40],[136,34,32]].forEach(([a,b,w])=>{for(let i=0;i<w/2+3;i++)g.fillRect(x+a-3+i,143+b-i*1.7,w+6-i*2,2)});g.fillRect(x+81,68,2,20);g.fillRect(x+83,68,14,7)};
 
     /* s: on,bpm,div,denom,groups,sub,lv,cell,n,frac,len,who,skin,focus,pet,place,hour,rise,set,weather,items,calm */
-    return (s,ms)=>{const dt=Math.min(.1,(ms-last)/1000||0);last=ms;if(!s.calm)T+=dt;const L=s.lv.length,bps=s.bpm/60,run=s.bpm>=125,pl=PLACE[s.place],G=H+pl.gy,beatPx=s.bpm<80?152:s.bpm<125?118:s.bpm<160?146:180,sp=Math.max(Math.min(300,beatPx/s.div),s.items=='note'?26+19*Math.max(1,s.sub):48);
+    return (s,ms)=>{if(size)fit();const dt=Math.min(.1,(ms-last)/1000||0);last=ms;if(!s.calm)T+=dt;const L=s.lv.length,bps=s.bpm/60,run=s.bpm>=125,pl=PLACE[s.place],G=H+pl.gy,beatPx=s.bpm<80?152:s.bpm<125?118:s.bpm<160?146:180,sp=Math.max(Math.min(300,beatPx/s.div),s.items=='note'?26+19*Math.max(1,s.sub):48);
       const posn=s.on?s.n+s.frac:null;if(posn!=null&&lastPos!=null&&!s.calm){const q=posn-lastPos;if(q>0&&q<3)D+=q*sp}lastPos=posn;
       const beats=s.on?posn/s.div:0,hx=Math.round(W<700?Math.max(196,W*.4):Math.min(W*.36,430));
       // light
@@ -163,6 +163,7 @@ const Scene = (() => {
       if(W0=='storm'&&!s.calm){nextFlash-=dt;if(nextFlash<0){nextFlash=11+rnd(T)*9;flash=1}if(flash>0){flash=Math.max(0,flash-dt*1.6);g.fillStyle=`rgba(214,224,255,${flash*flash*.3})`;g.fillRect(0,0,W,H)}}
     }};
   function river(){}
+  Scene.sheet=n=>img(n);
   Scene.disc=c=>{const s=coin(9,0),x=c.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(s,Math.round((20-s.width)/2),Math.round((20-s.height)/2))};
   return Scene;
 })();
