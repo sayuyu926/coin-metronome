@@ -557,7 +557,7 @@ const fileMinutes=f=>new Promise(ok=>{const a=document.createElement('audio'),u=
 const orAbort=(p,signal)=>new Promise((ok,no)=>{const stop=()=>no(new DOMException('已取消','AbortError'));if(signal.aborted)return stop();signal.addEventListener('abort',stop,{once:true});p.then(ok,no).finally(()=>signal.removeEventListener('abort',stop))});
 /* reading a file needs its size again in memory before decoding even starts */
 const MAX_MB=()=>MAX_MIN()>20?400:150;
-const listen=async(buf,name,ab=new AbortController())=>{if(RhythmLive.active||phaseLiveStarting)phaseStopLive();if(playing)stop();phaseAbort=ab;busy('file',()=>ab.abort());const dc=new (window.OfflineAudioContext||webkitOfflineAudioContext)(1,1,44100);openTab('map');phaseUI?.setProgress(.005,'正在解碼整個音檔…');let a;try{a=await orAbort(Promise.resolve(dc.decodeAudioData(buf)),ab.signal);if(a.duration/60>MAX_MIN())throw Error('long')}catch(e){phaseUI?.setProgress(null);if(phaseAbort===ab)phaseAbort=null;if(ab.signal.aborted){busy(null);say('已取消分析。');return false}throw e}return phaseAnalyzeDecoded(a,name,'file',null,ab)};
+const listen=async(buf,name,ab=new AbortController())=>{if(RhythmLive.active||phaseLiveStarting)phaseStopLive();if(playing)stop();phaseAbort=ab;busy('file',()=>ab.abort());const dc=new (window.OfflineAudioContext||webkitOfflineAudioContext)(1,1,44100);openTab('map');phaseUI?.setProgress(.005,'正在解碼整個音檔…');const print=phasePrint(buf);let a;try{a=await orAbort(Promise.resolve(dc.decodeAudioData(buf)),ab.signal);if(a.duration/60>MAX_MIN())throw Error('long')}catch(e){phaseUI?.setProgress(null);if(phaseAbort===ab)phaseAbort=null;if(ab.signal.aborted){busy(null);say('已取消分析。');return false}throw e}return phaseAnalyzeDecoded(a,name,'file',null,ab,print)};
 const why=x=>({quiet:'聲音太小，聽不出來。請把音樂放大聲一點。',short:'聲音太短，請使用至少 6 秒的清晰音訊。',long:`這個檔案太長了。這台裝置建議在 ${MAX_MIN()} 分鐘以內，請先剪短再試。`,big:`這個檔案太大了（上限 ${MAX_MB()} MB）。請先轉成 MP3 再試。`,unknown:`無法確認這個檔案有多長，而且檔案不小，先不讀取以免記憶體不足。請轉成 MP3，或剪成 ${MAX_MIN()} 分鐘以內再試。`}[x?.message]||(x instanceof RangeError?'記憶體不夠，請把音檔剪短，或關掉其他分頁再試。':'')||'這個檔案讀不出聲音，請換成 MP3、WAV 或 M4A。');
 $('pick').onclick=()=>$('file').click();
 $('file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||job)return;const ab=phaseAbort=new AbortController();busy('file',()=>ab.abort());say('正在分析音檔…');try{if(f.size>MAX_MB()*1048576)throw Error('big');const min=await orAbort(fileMinutes(f),ab.signal);if(min>MAX_MIN())throw Error('long');/* length unknown: allow only what is short even at 64 kbit/s */if(min==null&&f.size>MAX_MIN()*48e4)throw Error('unknown');await listen(await orAbort(f.arrayBuffer(),ab.signal),f.name.replace(/\.\w+$/,''),ab)}catch(x){if(ab.signal.aborted)say('已取消分析。');else say(why(x),1)}finally{if(phaseAbort===ab)phaseAbort=null;busy(null)}};
@@ -798,12 +798,14 @@ const phaseSeek=sec=>{
  else phaseUI?.setAnalysisStatus('請先載入對應影片或重新選擇音檔，再跳到指定時間。');
 };
 const phaseEdit=(map,context)=>{
+ const now=phaseCurrentContext();if(now?.type==='file'&&context?.id===phaseFileContext(now.name,now.duration).id)context=now; // saved with the short id
  if(!map)return phasePublishMap(null,context,{show:false});
  if(map.key==null&&phaseMap?.key!=null&&phaseMatch(phaseContext,context))map={...map,key:phaseMap.key,keySure:phaseMap.keySure}; // the timeline editor knows nothing of keys
  const m=phasePublishMap(map,context,{show:false});
  if(!phaseMatch(phaseCurrentContext(),context)){phaseUI?.setAnalysisStatus('時間軸已載入。播放前請載入對應的 YouTube 影片或原音檔；音檔本身未儲存。');return}
  if(phaseMode==='fixed')phaseSetMode('sections',false);
  const s=m.sections.find(x=>phasePosition()>=x.start&&phasePosition()<x.end)||m.sections[0];if(s)phaseApplySettings(s);
+ return context;
 };
 const phaseSetMute=muted=>{phaseLiveMute=!!muted;if(out)out.gain.value=phaseLiveMute?0:(st.vol/100)**2;phaseUI?.setLive({active:RhythmLive.active||phaseLiveStarting,starting:phaseLiveStarting,muted:phaseLiveMute});drawBasicSession()};
 // a seek, pause or speed change starts a fresh stretch of listening
@@ -879,11 +881,12 @@ const phaseStartLive=source=>{
  audio().catch(()=>{});
  Promise.resolve(request).then(x=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;if(x&&phaseLiveSession){phaseLiveSession.origin=performance.now();phaseUI?.setLive({active:true,starting:false,status:Y?'請播放影片，正在收集拍點…':'正在收集拍點，未載入影片時以聆聽時間記錄。',muted:phaseLiveMute})}}).catch(err=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:err?.userMessage||err?.message||'無法取得音訊，請確認分享權限或改用麥克風。',muted:false})});
 };
-/* two recordings can share a name and a length to the hundredth of a second: what was found in one says nothing about the other */
-const phasePrints=new Map(),phasePrint=a=>{const step=Math.max(1,Math.floor(a.length/20011));let h=2166136261;for(let c=0;c<a.numberOfChannels;c++){const x=a.getChannelData(c);h=Math.imul(h^(c+1),16777619);for(let i=0;i<x.length;i+=step)h=Math.imul(h^Math.round(x[i]*32767),16777619)}return (h>>>0).toString(36)};
-const phaseKnow=(context,a)=>{const print=phasePrint(a),seen=phasePrints.get(context.id);if(seen&&seen!==print)context.id+=':'+print;phasePrints.set(context.id,print);return context};
-const phaseAnalyzeDecoded=async(a,name,type='file',known=null,ab=new AbortController())=>{
- const context=phaseKnow(phaseFileContext(name,a.duration,type),a),draft=phaseDrafts.get(phaseContextId(context))||(phaseMatch(phaseContext,context)?phaseMap:null),blank=phaseBlank(draft),stored=blank?null:draft,edited=!!stored?.sections.some(s=>s.manual);
+/* Two recordings can share a name and a length to the hundredth of a second: what was found in one says nothing about the
+   other. The id carries a print of the file's own bytes, so it is the same after a reload and in every browser. Timelines
+   saved before that have the short id (phaseFileContext); they still fit any recording with that name and length */
+const phasePrint=buf=>{const n=buf.byteLength>>>2,x=new Uint32Array(buf,0,n),rest=new Uint8Array(buf,n*4);let h=2166136261^buf.byteLength;const mix=v=>{h=Math.imul(h^v,16777619);h^=h>>>15};for(let i=0;i<n;i++)mix(x[i]);for(const v of rest)mix(v);return (h>>>0).toString(36)};
+const phaseAnalyzeDecoded=async(a,name,type='file',known=null,ab=new AbortController(),print='')=>{
+ const old=phaseFileContext(name,a.duration,type),context=print?{...old,id:old.id+':'+print}:old,draft=(phaseMatch(phaseContext,old)?phaseMap:null)||phaseDrafts.get(context.id)||(phaseMatch(phaseContext,context)?phaseMap:null)||phaseDrafts.get(old.id),blank=phaseBlank(draft),stored=blank?null:draft,edited=!!stored?.sections.some(s=>s.manual);
  phaseAbort=ab;openTab('map');
  // the timeline on the page stays what it is, name and source included, until the new one is ready
  phaseUI?.setProgress(.01,'正在準備完整音訊…');busy('file',()=>ab.abort());
@@ -911,7 +914,7 @@ const phaseAnalyzeDecoded=async(a,name,type='file',known=null,ab=new AbortContro
   yClose();
   const source={buf:a,beats:map.beats?.length>=2?map.beats:[0,60/bpm],down:0,bpm,unit,meter,nudge:0,map,context};
   apply(lost?{name,key:st.key<0?null:st.key,w:['沿用原設定','沿用原設定',''],note:'這個音檔聽不出可靠的拍點。'}:{name,bpm,meter,key:Number.isInteger(r.key)?r.key:null,w:[(r.confidence||0)>.55?'音訊估計':'請確認速度',(r.meterConfidence||0)>.55?'音訊推測':'請確認拍號',r.keySure?'代表片段推測':'未確認'],note:edited?'已還原已編輯的時間軸；音檔保留在此裝置。':known?'示範使用已知的段落設定，供立即測試。':'完整樂曲已分析；拍號、強拍與變速位置為推測，請於時間軸修正。'},source);
-  st.unit=unit;draw();phasePublishMap(map,context);phaseUI?.setProgress(1,lost?'完成':'完成・'+map.sections.length+' 個段落');phaseUI?.setAnalysisStatus(lost?'聽不出可靠的拍點，已保留原本的速度與拍號。':known?'示範音訊使用已知節拍設定，請播放並觀察主畫面。':edited?'已套用先前載入的修正時間軸。':'完整分析完成。請核對低信心段落及第一拍位置。');
+  st.unit=unit;draw();phasePublishMap(map,context);if(print)phaseDrafts.delete(old.id);/* it belongs to this recording now */phaseUI?.setProgress(1,lost?'完成':'完成・'+map.sections.length+' 個段落');phaseUI?.setAnalysisStatus(lost?'聽不出可靠的拍點，已保留原本的速度與拍號。':known?'示範音訊使用已知節拍設定，請播放並觀察主畫面。':edited?'已套用先前載入的修正時間軸。':'完整分析完成。請核對低信心段落及第一拍位置。');
   if(lost)say('聽不出可靠的拍點，已保留原本的速度與拍號。可以自己設定，或換一段清楚一點的音樂。',1);else say('分析完成，請按「播放／停止」或在時間軸拖動。');return true;
  }catch(e){if(ab.signal.aborted||e?.name==='AbortError'){phaseUI?.setProgress(null);say('已取消分析。');return false}phaseUI?.setProgress(null);throw e}
  finally{if(phaseAbort===ab)phaseAbort=null;busy(null)}

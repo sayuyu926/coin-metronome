@@ -164,7 +164,7 @@ function mount(options={}){
  saves.append(nameLabel,exportBar,selectLabel,loadBar,fileInput,storageNote);
  host.append(selector,progressWrap,status,timeline,saves);
  function showStatus(msg,error=false){status.textContent=msg||'';status.classList.toggle('err',!!error)}
- function notifyChange(){options.onChange?.(clone(map),clone(context))}
+ function notifyChange(){const c=options.onChange?.(clone(map),clone(context));if(c)context=contextOf(c,map?.duration)} // the page knows the full id of the recording
  function setMode(m,opts={}){
   if(!MODES.includes(m))return mode;
   if(m!==mode&&opts.notify!==false)options.onMode?.(m);
