@@ -21,10 +21,15 @@ const store=(box,now=Date.now)=>{let found={};
     add(id){if(!Object.hasOwn(NAMES,id))return null;load();const fresh=!found[id];found={...found,[id]:{n:(found[id]?.n||0)+1,first:found[id]?.first||now()}};save();return{id,fresh,full:fresh&&Object.keys(found).length===IDS.length}},
     reset(){found={};save()}}};
 
+/* One tab at a time: reading, adding and writing belong together. The lock is kept a moment longer, until the other
+   tabs can see what was written. Without locks (an old browser) it is done at once, as before */
+const inTurn=(locks,job,hold=60)=>new Promise((done,fail)=>{let ran=false;const now=()=>{if(ran)return;ran=true;try{done(job())}catch(e){fail(e)}};
+  if(!locks?.request)return now();try{locks.request(KEY,()=>{now();return new Promise(r=>setTimeout(r,hold))}).catch(now)}catch{now()}});
+
 const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const [k,v] of Object.entries(props))k in e&&k!=='role'?e[k]=v:e.setAttribute(k,v);e.append(...kids);return e};
 
 /* state(): what the page plays now. still(): reduced motion is on */
-const create=({dialog,open,openShow,toast,state,still,box})=>{
+const create=({dialog,open,openShow,toast,state,still,box,locks=global.navigator?.locks})=>{
   const album=store(box),$=n=>dialog.querySelector('[data-a='+n+']'),pictures=new Map();
   let view='book',filter='all',item=null,kind=IDS[0],from='book',timer=0;
   /* pictures are painted one per frame: sixteen at once would keep a slow phone busy for longer than the clicks are planned ahead */
@@ -75,16 +80,16 @@ const create=({dialog,open,openShow,toast,state,still,box})=>{
   const step=d=>()=>{kind=IDS[(IDS.indexOf(kind)+d+IDS.length)%IDS.length];preview()};$('prev').onclick=step(-1);$('next').onclick=step(1);
   $('tabs').onclick=e=>{const b=e.target.closest('button');if(b)show(b.dataset.v)};$('filter').onclick=e=>{const b=e.target.closest('button');if(b){filter=b.dataset.v;book()}};
   $('back').onclick=()=>show('book');$('close').onclick=()=>dialog.close();dialog.addEventListener('close',halt);
-  $('reset').onclick=()=>{$('ask').hidden=false;$('no').focus()};$('no').onclick=()=>{$('ask').hidden=true;$('reset').focus()};$('yes').onclick=()=>{album.reset();show('book');$('close').focus()};
+  $('reset').onclick=()=>{$('ask').hidden=false;$('no').focus()};$('no').onclick=()=>{$('ask').hidden=true;$('reset').focus()};$('yes').onclick=async()=>{await inTurn(locks,album.reset);show('book');$('close').focus()};
   open.onclick=()=>start('book');openShow.onclick=()=>start('show');
   global.addEventListener('storage',e=>{if(e.key!==KEY&&e.key!==null)return;album.load();count();if(dialog.open&&view!=='show')view==='item'?page():book()});
   I18n.onChange(()=>{if(dialog.open&&view==='item')page()});
   count();
   const tell=({id,fresh,full})=>{if(!fresh)return;clearTimeout(timer);const c=art(id,true,66,48);toast.replaceChildren(c,el('div',{},el('b',{},'發現新彩蛋'),el('span',{},NAMES[id]),...(full?[el('span',{},'16 種彩蛋全部收集完成！')]:[])));toast.hidden=false;timer=setTimeout(()=>{toast.hidden=true;toast.replaceChildren()},full?8000:4000)};
   return{ids:IDS,get found(){return album.found},get showing(){return dialog.open?view:null},get drawn(){return drawn},
-    add(id){const r=album.add(id);if(!r)return;count();tell(r);if(dialog.open&&view==='book')book()},
+    async add(id){const r=await inTurn(locks,()=>album.add(id));if(!r)return;count();tell(r);if(dialog.open&&view==='book')book()},
     /* the wish for less motion was switched on or off */
     motion(){if(dialog.open&&view==='show')preview();else if(dialog.open&&view==='item')page()}}};
-const api={KEY,NAMES,IDS,hint,store,create};
+const api={KEY,NAMES,IDS,hint,store,inTurn,create};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else global.EggAlbum=api;
 })(typeof globalThis!=='undefined'?globalThis:this);
