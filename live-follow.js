@@ -36,9 +36,9 @@
     else status(s,'stopped',reason==='track-ended'?'音訊分享已結束。':'已停止即時跟拍。',{reason});
     emit(s,'onEnded',{reason,source:s.source,error:error?detail(error,s.source):undefined});
   }
-  function alternateEstimate(s,samples){
+  function alternateEstimate(s,samples,lead){
     if(!global.RhythmAnalysis?.estimate)throw new Error('節拍分析模組尚未載入。');
-    return Promise.resolve(global.RhythmAnalysis.estimate(samples,s.sr));
+    return Promise.resolve(global.RhythmAnalysis.estimate(samples,s.sr,{lead}));
   }
   function makeWorker(s){
     if(s.opts.worker===false||typeof global.Worker!=='function'||!base)return;
@@ -54,20 +54,33 @@
       };
     }catch{s.worker=null;}
   }
-  function runEstimate(s,samples){
-    if(!s.worker)return alternateEstimate(s,samples);
+  function runEstimate(s,samples,lead){
+    if(!s.worker)return alternateEstimate(s,samples,lead);
     // Structured clone leaves a short-lived snapshot available for worker fallback.
     // The ring is released immediately on stop.
     return new Promise((resolve,reject)=>{
       const id=++s.seq,timeout=global.setTimeout(()=>{
         if(s.pending?.id!==id)return;s.pending=null;try{s.worker?.terminate();}catch{}s.worker=null;reject(new Error('worker-timeout'));
       },8000);s.pending={id,resolve,reject,timeout};
-      try{s.worker.postMessage({id,samples,sr:s.sr});}catch(e){global.clearTimeout(timeout);s.pending=null;reject(e);}
-    }).catch(e=>{if(!valid(s))throw abortError();if(e?.message==='worker-unavailable'){return alternateEstimate(s,samples);}throw e;});
+      try{s.worker.postMessage({id,samples,sr:s.sr,lead});}catch(e){global.clearTimeout(timeout);s.pending=null;reject(e);}
+    }).catch(e=>{if(!valid(s))throw abortError();if(e?.message==='worker-unavailable'){return alternateEstimate(s,samples,lead);}throw e;});
+  }
+  const QUIET=4; // seconds without any sound that count as an interruption
+  // forget the rolling window and any estimate still being computed from it
+  function fresh(s){
+    s.epoch++;s.analyzing=false;s.ring?.fill(0);s.index=s.count=s.total=s.phase=s.sum=s.sumCount=s.lastWall=s.lastFrameTotal=0;s.lastRun=-Infinity;
+    if(s.pending){const p=s.pending;s.pending=null;global.clearTimeout(p.timeout);p.reject(abortError());try{s.worker?.terminate();}catch{}s.worker=null;makeWorker(s);}
   }
   function writeSample(s,v){s.ring[s.index]=v;s.index=(s.index+1)%s.ring.length;s.count=Math.min(s.ring.length,s.count+1);s.total++;}
   function feed(s,pcm,endWall){
     if(!valid(s)||!s.ring||now()<(s.dropUntil||0))return;
+    // Blocks must follow each other. After a dropout the old sound no longer lines up
+    // with the new, so the window starts again and the page is told.
+    const end=Number.isFinite(endWall)?endWall:now(),gap=s.lastWall?end-pcm.length/s.nativeRate*1000-s.lastWall:0;
+    // A broken-off tab often keeps sending pure zeros: that is a dropout as well.
+    let top=0;for(let i=0;i<pcm.length;i+=4)top=Math.max(top,Math.abs(pcm[i])||0);
+    const back=top>=.0005&&s.quiet>=QUIET;s.quiet=top<.0005?(s.quiet||0)+pcm.length/s.nativeRate:0;
+    if(gap>1000||back){fresh(s);status(s,'buffering','聲音中斷過，正在重新聆聽。',{progress:0,gap:true});}
     const inputRate=s.nativeRate,sr=s.sr;
     // Streaming box resampler: consistent phase across blocks; mean reduces
     // aliasing and avoids assuming a 44.1 or 48 kHz device.
@@ -76,7 +89,7 @@
       s.sum+=v;s.sumCount++;s.phase+=sr;
       if(s.phase>=inputRate){writeSample(s,s.sum/s.sumCount);s.phase-=inputRate;s.sum=0;s.sumCount=0;}
     }
-    s.lastWall=Number.isFinite(endWall)?endWall:now();
+    s.lastWall=end;
   }
   function snapshot(s){
     const n=Math.min(s.count,s.ring.length),a=new Float32Array(n),start=(s.index-n+s.ring.length)%s.ring.length;
@@ -87,7 +100,7 @@
   async function cycle(s){
     if(!valid(s)||!s.ready)return;
     const t=now(),sec=s.count/s.sr;
-    if(!s.lastWall||t-s.lastWall>4500){
+    if(!s.lastWall||t-s.lastWall>4500||s.quiet>=QUIET){
       if(t-s.lastNotice>3000){s.lastNotice=t;status(s,'waiting','等待音訊；請確認影片正在播放且沒有靜音。',{progress:Math.min(1,sec/s.minSeconds)});}return;
     }
     if(sec<s.minSeconds){
@@ -95,16 +108,16 @@
     }
     if(s.analyzing||t-s.lastRun<s.updateSeconds*1000||s.total-s.lastFrameTotal<s.sr*1.5)return;
     s.analyzing=true;s.lastRun=t;s.lastFrameTotal=s.total;
-    const epoch=s.epoch,samples=snapshot(s),capturedAt=s.lastWall,windowStart=capturedAt-samples.length/s.sr*1000;
+    const epoch=s.epoch,long=snapshot(s),samples=long.subarray(Math.max(0,long.length-Math.ceil(s.sr*s.windowSeconds))),lead=(long.length-samples.length)/s.sr,capturedAt=s.lastWall,windowStart=capturedAt-samples.length/s.sr*1000;
     try{
       let energy=0,peak=0;for(let i=0;i<samples.length;i++){const v=samples[i];energy+=v*v;peak=Math.max(peak,Math.abs(v));}
       const rms=Math.sqrt(energy/samples.length);
       if(rms<.00025||peak<.0015){status(s,'waiting','暫時聽不到明顯聲音，等待下一段音訊。',{progress:1});return;}
-      const result=await runEstimate(s,samples),finishedAt=now();
+      const result=await runEstimate(s,long,lead),finishedAt=now();
       if(!valid(s)||epoch!==s.epoch)return;
       if(finishedAt-capturedAt>Math.max(6500,s.updateSeconds*2200)){status(s,'listening','上一段分析已過時，將使用最新音訊。',{progress:1});return;}
       if(!result||!Number.isFinite(+result.bpm)||+result.bpm<20||+result.bpm>300||!(+result.confidence>=.12)){
-        status(s,'listening','目前拍點不明顯；繼續聆聽，不任意更改節拍。',{progress:1});return;
+        status(s,'listening','目前拍點不明顯；繼續聆聽，不任意更改節拍。',{progress:1,unclear:true});return;
       }
       const clipLength=samples.length/s.sr,beats=Array.from(result.beats||[]).map(Number).filter(x=>Number.isFinite(x)&&x>=0&&x<=clipLength+.25).sort((a,b)=>a-b),latestBeat=beats.length?beats[beats.length-1]:null;
       const inferred=Number.isFinite(+result.anchor)&&result.anchor!=null&&+result.anchor>=0&&+result.anchor<=clipLength+.25;
@@ -139,7 +152,7 @@
     s.media=source;s.silent=silent;s.nativeRate=ctx.sampleRate;
     const closest=ctx.sampleRate%4===0?ctx.sampleRate/4:12000;
     s.sr=Math.round(cap(Number(s.opts.sampleRate)||closest,4000,Math.min(ctx.sampleRate,16000)));
-    s.ring=new Float32Array(Math.ceil(s.sr*s.windowSeconds));
+    s.ring=new Float32Array(Math.ceil(s.sr*s.windowSeconds*2)); // the older half only helps with slow music: too few beats in one window
     let processor=null;
     if(ctx.audioWorklet&&typeof global.AudioWorkletNode==='function'&&base){
       try{
@@ -189,13 +202,11 @@
       try{s.ctx.resume()?.catch?.(()=>{});}catch{}
       status(s,'buffering','已啟動即時跟拍，正在分析前 '+minSeconds+' 秒。',{progress:0});
       return {source,sampleRate:s.sr,windowSeconds,minSeconds,updateSeconds};
-    }catch(e){if(valid(s))halt(s,'error',e);throw e;}
+    }catch(e){try{e.userMessage=detail(e,source);}catch{}if(valid(s))halt(s,'error',e);throw e;}
   }
   function reset(){
     const s=current;if(!valid(s)||!s.ready)return false;
-    s.epoch++;s.analyzing=false;s.ring?.fill(0);s.index=s.count=s.total=s.phase=s.sum=s.sumCount=s.lastWall=s.lastFrameTotal=0;
-    s.lastRun=-Infinity;s.lastNotice=now();s.dropUntil=now()+250;lastEstimate=null;
-    if(s.pending){const p=s.pending;s.pending=null;global.clearTimeout(p.timeout);p.reject(abortError());try{s.worker?.terminate();}catch{}s.worker=null;makeWorker(s);}
+    fresh(s);s.lastNotice=now();s.dropUntil=now()+250;lastEstimate=null;
     status(s,'buffering','播放位置已變更，正在重新聆聽節拍。',{progress:0});return true;
   }
   const api={start,reset,stop:(reason='manual')=>halt(current,reason)};
