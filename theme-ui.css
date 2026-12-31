@@ -127,6 +127,7 @@ input[type=range]::-moz-range-thumb{background:var(--gold)}
 }
 html[lang=ja] .tabs button,html[lang=ja] [data-mode]{word-break:normal;overflow-wrap:anywhere;line-height:1.2}
 #place span{hyphens:auto;overflow-wrap:anywhere}
+html[lang=de] .tabs button{padding-inline:1px}
 @media(max-width:680px){
   .top{flex-wrap:wrap;justify-content:flex-start}
   .top #level{margin-left:auto;margin-right:0}

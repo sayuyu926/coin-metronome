@@ -51,7 +51,7 @@ test('names typed by a person stay as they are',()=>{
   assert.equal(I.t('刪除已儲存的「速度」？','en'),'Delete the saved “速度”?');assert.equal(I.name('92 BPM 的歌','de'),'Lied mit 92 BPM')});
 test('sentences the page puts together',()=>{
   for(const s of ['正在分析整首樂曲… 37%','正在解碼整個音檔… 1%','正在逐段找出拍點、速度與拍號… 5%','正在準備完整音訊… 1%','套用先前載入的手動修正時間軸… 90%','完成・3 個段落','♩ = 92 BPM，4/4，附 YouTube 影片。影片還沒對齊，先點 4 下再分享會更好。','♩. = 81 BPM，6/8，2+1，只打大拍，附 YouTube 影片。影片還沒對齊，先點 4 下再分享會更好。',
-    '第 1 段起點','第 12 段 BPM','第 2 段拍號','第 2 段主拍單位','第 2 段第一拍位置','速度信心 中等・也可能是 104 BPM・拍號待確認','聽不到拍點，沿用原本的速度','完整樂曲已分析；拍號、強拍與變速位置為推測，請於時間軸修正。','聽不出可靠的拍點，已保留原本的速度與拍號。'])
+    '第 1 段起點','第 12 段 BPM','第 2 段拍號','第 2 段主拍單位','第 2 段第一拍位置','速度信心 中等・也可能是 104 BPM・拍號待確認','聽不到拍點，沿用原本的速度','完整樂曲已分析；拍號、強拍與變速位置為推測，請於時間軸修正。','聽不出可靠的拍點，已保留原本的速度與拍號。','已複製，貼給好友或學生就可以。清單裡另一首「Étude 3」沒有更動。','請複製上面的連結，貼給好友或學生。清單裡另一首「My song」沒有更動。'])
     for(const l of ['en','ja','de']){assert.ok(I.known(s,l),l+' '+s);const v=I.t(s,l);assert.notEqual(v,s);if(l!=='ja')assert.ok(!/\p{Script=Han}/u.test(v),v)}
   assert.equal(I.t('正在分析整首樂曲… 37%','en'),'Analyzing the whole piece… 37%')});
 test('only the exact names of the page are its own',()=>{

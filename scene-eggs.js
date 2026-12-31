@@ -37,8 +37,9 @@ function director({random=Math.random,levels=LEVELS}={}){
   const end=()=>{if(d.egg){d.egg=null;sinceBars=0;sinceSec=0}},sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level]&&KINDS[d.egg.kind](scene);
   const same=(b,p)=>{const k=b.n-p.n;return k>=1&&b.key===p.key&&b.cells===p.cells&&(p.cell+k)%p.cells===b.cell&&Math.abs(b.t-p.t-k*p.len)<=Math.max(.06,p.len*.3)&&Math.abs(b.bpm/base-1)<=.04?k:0};
   /* pause, seek, clock jump: whatever is shown ends and a new phrase is counted from the next first beat;
-     the time since the last surprise is kept */
-  d.stop=sync;
+     the time since the last surprise is kept. now: a surprise that began less than a second ago was only
+     started because the jump was not known yet; it does not count */
+  d.stop=now=>{const e=d.egg,undo=e&&now-e.t<1;sync();if(undo)({sinceBars,sinceSec,lastKind}=e.old)};
   /* the scene was changed by hand: do not wait for the next beat either */
   d.look=scene=>{if(d.egg&&!fits(scene))end()};
   d.beat=b=>{
@@ -59,7 +60,7 @@ function director({random=Math.random,levels=LEVELS}={}){
   const random0=()=>d.random();
   /* one or two bars; more only when bars are too short to see anything */
   const length=(cells,len)=>{let m=1;while(m*cells*len<1.9&&m<16)m*=2;return m*cells};
-  const start=(kind,b)=>{lastKind=kind;d.egg={kind,start:b.n,cells:length(b.free?4:b.cells,b.len),bar:b.free?4:b.cells,place:b.scene.place,seed:Math.floor(random0()*1e6)};d.log?.push({...d.egg,t:b.t,cell:b.cell,bars,bpm:b.bpm});return d.egg};
+  const start=(kind,b)=>{const old={sinceBars,sinceSec,lastKind};lastKind=kind;d.egg={kind,start:b.n,cells:length(b.free?4:b.cells,b.len),bar:b.free?4:b.cells,place:b.scene.place,seed:Math.floor(random0()*1e6),t:b.t,old};d.log?.push({...d.egg,old:undefined,t:b.t,cell:b.cell,bars,bpm:b.bpm});return d.egg};
   /* for tests and previews: the next bar line starts it, still on the beat */
   d.force=kind=>{const old=d.beat;d.beat=b=>{const r=old(b);if(b.cell===0&&KINDS[kind](b.scene)){d.beat=old;return start(kind,b)}return r}};
   /* what to paint at beat n + frac; per = boxes per beat of the BPM */

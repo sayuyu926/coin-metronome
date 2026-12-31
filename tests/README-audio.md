@@ -8,12 +8,12 @@ node tests/rhythm-cases.cjs --random 300 --from 5000   # 隨機題
 node tests/rhythm-cases.cjs --random 200 --from 7000 --changes   # 倍速、半速、同速換拍、換細分
 node tests/rhythm-cases.cjs --returns --random 90 --from 9000    # 去了又回：複拍倍速、同速多段換拍
 node --test tests/analysis-changes.test.cjs            # 歷次驗收的反例：倍速、換拍（含只有兩小節）、靜音與底噪、190–300 BPM；整段每半秒檢查一次
-node --test tests/analysis-noise.test.cjs              # 六種雜音不可變成速度；小聲、很慢或有雜音的音樂仍要聽得到
+node --test tests/analysis-noise.test.cjs              # 六種雜音不可變成速度；小聲、很慢、柔起音或有雜音的音樂仍要聽得到
 node tests/live-calibration.cjs 150 5000               # 跟拍視窗：信心值對應的實際正確率
 node --test tests/live-map.test.cjs                    # 時間軸邏輯
 node --test tests/i18n.test.cjs                        # 四語字典：程式裡每一句中文都要有翻譯
 node --test tests/scene-eggs.test.cjs                  # 彩蛋觸發：小節、樂句、機率、冷卻、固定種子
-node tests/browser-audio.cjs [upload|errors|live|follow|states|mic|views|i18n|eggs]   # 真實 Chromium，需要 playwright；MP3/M4A 需要 ffmpeg
+node tests/browser-audio.cjs [upload|errors|live|follow|states|songs|mic|views|i18n|eggs]   # 真實 Chromium，需要 playwright；MP3/M4A 需要 ffmpeg
 node tests/browser-harness.cjs                         # 故意放入錯誤，確認瀏覽器測試真的會失敗（需要 playwright）
 ```
 
@@ -26,9 +26,10 @@ node tests/browser-harness.cjs                         # 故意放入錯誤，�
 | `upload` `errors` | WAV/MP3/M4A 上傳、壞檔、取消重試、20 分鐘長檔、61 分鐘拒收、metadata 缺失或逾時 | 真實 Chromium 解碼，合成檔案；metadata 異常為注入 |
 | `live` `follow` | 授權失敗、停止釋放、跳轉、暫停、倍率、換拍邊界、只有雜音時不改設定 | 真實 Chromium 音訊；YouTube 播放器與分享分頁為**替身** |
 | `states` | 跟拍中輸入／修正／儲存／重開、來源切換、斷流、解碼中取消、失敗還原 | 同上；解碼延遲與分析失敗為注入 |
+| `songs` | 記住的歌只在它就是目前這首時才會被更動：另存、分享、加倍、同名與長名；沒有拍點的檔案不改設定；分析途中匯出與取消 | 真實 Chromium，合成檔案；分析延遲為注入 |
 | `mic` | 麥克風授權、擷取、跟拍 | 真實 getUserMedia，聲音來自 Chromium 的**虛擬麥克風** |
 | `i18n` | 四語 × 基本／進階 × 桌面／手機：漏翻、溢出（另測 320–1024 px 九種寬度）、選單位置、重開、播放中切換、名稱與連結與匯出檔不變 | 真實 Chromium；手機為模擬尺寸；譯文未經母語者校對 |
-| `eggs` | 40／80／120／200 BPM 起始對齊、停止後不補播、每種彩蛋都有畫出、跳轉或關閉時立刻消失、開關前後的節拍誤差與每幀耗時 | 真實 Chromium，無顯示卡加速 |
+| `eggs` | 40／80／120／200 BPM 起始對齊、停止後不補播、每種彩蛋都有畫出、跳轉（含第一拍前 20 ms）、關閉、條件不符或畫面變矮時立刻消失、開關前後的節拍誤差與每幀耗時 | 真實 Chromium，無顯示卡加速 |
 | `views` | 基本版／進階版既有功能，桌面與手機尺寸 | 手機為**模擬尺寸**，不是實機 |
 
 WAV 失敗、等待逾時、**任何一個分頁**的頁面錯誤、不存在的組名、沒有檢查到任何項目，都算失敗；只有 `canPlayType` 明確表示不支援的 MP3/M4A 才會略過。
@@ -94,6 +95,8 @@ WAV 失敗、等待逾時、**任何一個分頁**的頁面錯誤、不存在的
 - 切換點通常差不到 0.1 秒，少數會差到約 3 秒。
 - 一般題約每 15 首有 1 首讀成一半或兩倍速、信心卻不低，也沒有提示（例如聽起來 68 和 136 都合理）；請用「減半」「加倍」修正。
 - 平穩雜音、嗡嗡聲、風扇聲、人群聲不會變成速度；整檔聽不出拍點時會說明，並保留原本的速度與拍號。但**隨機的敲擊聲和說話聲**仍可能被讀出一個速度（信心約 0.5–0.66）。
+- 柔起音（例如弦樂、管風琴）改看音量是否一拍一拍規律起伏。速度慢、起音又超過約 0.1 秒、還有明顯雜音時，仍可能聽不到拍點。
+- 換拍的地方音量也突然變小（約十分之一以下但不到百分之一）時，切換點可能差約 4 秒。
 - 雜音很大時會少報：非常慢（約 40 BPM 以下）又埋在雜音裡的音樂，可能被當成聽不到拍點；跟拍的 12 秒視窗只聽得到八拍左右，更容易如此。
 - 副歌突然改成同樣大聲的八分音符，與真正倍速很像；要有「小節也變短」的證據才會當成倍速。
 - 4 秒以上的靜音（含平穩底噪）標成「聽不到拍點，沿用鄰近速度」，信心為 0；兩段靜音之間不到 3 秒的樂段保留聽到的拍點，但標「拍號待確認」；靜音後的樂段會重新找第一拍。

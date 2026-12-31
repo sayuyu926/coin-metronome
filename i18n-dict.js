@@ -129,7 +129,7 @@ BPM 主拍音符單位|Note value counted by BPM|BPM の基準音符|Notenwert f
 # tabs, songs and sync
 設定|Settings|設定|Einstellungen
 找歌同步|Find & sync|曲と同期|Lied & Sync
-音檔錄音|File / record|音声・録音|Datei/Mikro
+音檔錄音|File / record|音声・録音|Datei/​Mikro
 分析時間軸|Timeline|タイムライン|Zeitleiste
 取消|Cancel|キャンセル|Abbrechen
 套用聽到的拍子|Use what was heard|聞き取った拍子を使う|Gehörtes übernehmen
@@ -542,6 +542,7 @@ BPM 必須介於 20–300。|BPM must be between 20 and 300.|BPM は 20〜300 �
 這個音檔聽不出可靠的拍點。|No reliable beat was heard in this file.|このファイルからは確かな拍を聞き取れませんでした。|In dieser Datei war kein verlässlicher Schlag zu hören.
 聽不出可靠的拍點，已保留原本的速度與拍號。|No reliable beat was heard; your tempo and meter are kept.|確かな拍を聞き取れなかったため、元のテンポと拍子のままです。|Kein verlässlicher Schlag zu hören; Tempo und Taktart bleiben, wie sie waren.
 聽不出可靠的拍點，已保留原本的速度與拍號。可以自己設定，或換一段清楚一點的音樂。|No reliable beat was heard; your tempo and meter are kept. Set them yourself, or try music with a clearer beat.|確かな拍を聞き取れなかったため、元のテンポと拍子のままです。自分で設定するか、拍のはっきりした音楽で試してください。|Kein verlässlicher Schlag zu hören; Tempo und Taktart bleiben. Bitte selbst einstellen oder deutlichere Musik versuchen.
+清單裡另一首「{n=}」沒有更動。|The other song called “{n=}” in your list was not changed.|一覧にある別の曲「{n=}」は変更していません。|Das andere Lied „{n=}“ in Ihrer Liste bleibt unverändert.
 聽不到拍點，沿用鄰近速度|No beat heard; uses nearby tempo|拍が聞こえず近くのテンポを使用|Kein Schlag hörbar; Tempo von nebenan
 速度信心 {c*}|tempo confidence {c*}|テンポの信頼度：{c*}|Tempo-Sicherheit: {c*}
 拍號待確認|meter unconfirmed|拍子は要確認|Taktart unbestätigt
