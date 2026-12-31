@@ -51,7 +51,7 @@ const create=({dialog,open,openShow,toast,state,still,box,locks=global.navigator
   const FIX={greet:'forest',dance:'town',treasure:'river',pet:'forest',star:'river'};
   const tick=ms=>{raf=requestAnimationFrame(tick);if(!dialog.open||!holder?.isConnected||ms-last<30)return; // thirty pictures a second are enough, the page's own scene goes on behind it
     const dt=Math.min(.25,(ms-last)/1000||0);last=ms;const s=state(),per=s.per,len=60/s.bpm/per,cells=s.lv.length,w=SceneEggs.WHERE[kind][0];pos+=dt/len;
-    const n=Math.floor(pos);if(!egg||n>=egg.start+egg.cells+Math.max(1,Math.ceil(1/len))){const start=Math.ceil(pos/cells)*cells;egg={start,cells:SceneEggs.span({cells,len,per,free:s.free}),seed:Math.floor(Math.random()*1e6)}}
+    const n=Math.floor(pos);if(!egg||egg.len!==len||pos>=egg.start+egg.cells+1/len){const unit=cells*len>8?per:cells,start=Math.ceil(pos/unit)*unit;egg={len,start,cells:SceneEggs.span({cells,len,per,free:s.free}),seed:Math.floor(Math.random()*1e6)}}
     const c=pos-egg.start,on=c>=0&&c<egg.cells;
     scene({...s,on:true,div:per,cell:n%cells,n,frac:pos-n,len,items:kind==='treasure'?'coin':s.items,pet:kind==='pet'&&s.pet==='none'?'cat':s.pet,place:w.place?.[0]||FIX[kind],weather:'clear',hour:w.time==='night'?21.5:11,rise:6,set:18,calm:false,egg:on?{kind,seed:egg.seed,p:c/egg.cells,beat:c/per,beats:egg.cells/per}:null},ms);if(on)drawn++;canvas.dataset.kind=on?kind:''};
   const play=(to,id)=>{halt();kind=id;holder=to;pos=0;egg=null;drawn=0;if(still()){to.replaceChildren(art(id,true,264,192));return}to.replaceChildren(canvas);scene||=Scene(canvas,stageSize);last=performance.now();raf=requestAnimationFrame(tick)};

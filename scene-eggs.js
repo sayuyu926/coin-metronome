@@ -30,11 +30,20 @@ const KINDS=Object.fromEntries(Object.entries(WHERE).map(([k,l])=>[k,e=>l.some(w
 const eligible=e=>Object.keys(KINDS).filter(k=>KINDS[k](e));
 
 /* How long one lasts, in boxes: whole bars, 1, 2, 4, 8 … of them, as near to four seconds as they come and within two to six.
-   A bar longer than that would keep it on screen for too long: then whole beats. per: boxes per beat of the BPM */
+   A bar longer than that would keep it on screen for too long: then whole beats, which may be a part of a box when a
+   whole note is set as one box. per: boxes per beat of the BPM. Only a video slowed down very much has longer beats
+   than that; it then simply lasts four seconds */
+const SHORT=2,LONG=6;
 const span=({cells,len,per=1,free=false})=>{
-  const fit=(unit,sec)=>{let best=0;for(let m=1;m*sec<=6.001;m*=2)if(m*sec>=1.999&&(!best||Math.abs(m*sec-4)<Math.abs(best*sec-4)))best=m;return best*unit};
-  const beat=Number.isInteger(per)&&per>0?per:1,bar=free?beat:cells;
-  return fit(bar,bar*len)||Math.max(1,Math.floor(6.001/(beat*len)))*beat};
+  const fit=(unit,sec)=>{let best=0;for(let m=1;m*sec<=LONG+.001;m*=2)if(m*sec>=SHORT-.001&&(!best||Math.abs(m*sec-4)<Math.abs(best*sec-4)))best=m;return best*unit};
+  const beat=per>0?per:1,bar=free?beat:cells;
+  return fit(bar,bar*len)||Math.floor((LONG+.001)/(beat*len))*beat||4/len};
+/* The tempo changed while it is shown: gone = seconds shown so far, done = boxes so far. It still ends with a bar, or
+   with a beat, and as near to the planned end as two to six seconds allow. */
+const replan=({cells,len,per=1,free=false},gone,done,all)=>{
+  const fits=n=>n>done+1e-6&&gone+(n-done)*len>=SHORT-.001&&gone+(n-done)*len<=LONG+.001;if(fits(all))return all;
+  for(const unit of free?[per]:[cells,per]){let best=0;for(let n=unit;n<=done+LONG/len+1e-6;n+=unit)if(fits(n)&&(!best||Math.abs(n-all)<Math.abs(best-all)))best=n;if(best)return best}
+  return done+Math.max(0,LONG-gone)/len};
 
 /* beat(b): once for every beat box that is shown, with its audio-clock time.
    b: t, n (running number), cell, cells (per bar), len (seconds per box), per, bpm, key (meter + unit + grouping), free, scene
@@ -47,7 +56,7 @@ function director({random=Math.random,levels=LEVELS,clock=Date.now}={}){
   /* played: seconds played since the last one ended · luck: where in the range of the level the next one is due,
      so that another level only moves it · first: none yet in this practice */
   let prev=null,bars=null,played=0,lastKind='',first=true,luck=null,rested=null;
-  const end=()=>{if(d.egg){d.egg=null;played=0;luck=null}},sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level]&&KINDS[d.egg.kind](scene);
+  const end=()=>{if(d.egg){d.egg=null;played=0;luck=null}},over=()=>d.egg.at+(d.egg.start+d.egg.cells-d.egg.from)*d.egg.len,sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level]&&KINDS[d.egg.kind](scene);
   // the count goes on, also with another tempo; what is shown then simply moves at the new one
   const same=(b,p)=>{const k=b.n-p.n;return k>=1&&b.key===p.key&&b.cells===p.cells&&(p.cell+k)%p.cells===b.cell&&Math.abs(b.t-p.t-k*p.len)<=Math.max(.06,p.len*.3)?k:0};
   /* pause, seek, clock jump: whatever is shown ends and one whole bar must be heard before the next;
@@ -63,8 +72,11 @@ function director({random=Math.random,levels=LEVELS,clock=Date.now}={}){
     if(!prev&&rested!=null){if(clock()-rested>=REST){first=true;played=0;luck=null}rested=null}
     const k=prev?same(b,prev):0,on=!!levels[level]&&!b.scene.calm;
     if(!k)sync();else if(on)played+=b.t-prev.t;
-    const crossed=k?Math.floor((prev.cell+k)/b.cells):0;prev=b;
-    if(d.egg&&(b.n>=d.egg.start+d.egg.cells||!fits(b.scene)||b.t-d.egg.t+(d.egg.start+d.egg.cells-b.n)*b.len>9))end();
+    const crossed=k?Math.floor((prev.cell+k)/b.cells):0,prevT=prev?.t??b.t;prev=b;
+    if(d.egg&&!fits(b.scene))end();
+    // it may have ended within this box: the count to the next one starts there
+    else if(d.egg&&b.n>=d.egg.start+d.egg.cells-1e-6){const rest=Math.min(b.t-prevT,Math.max(0,b.t-over()));end();if(on)played=rest}
+    else if(d.egg&&Math.abs(b.len/d.egg.len-1)>1e-3){const e=d.egg,done=b.n-e.start;e.p0=e.p0+(1-e.p0)*(b.n-e.from)/(e.start+e.cells-e.from);e.cells=replan(b,b.t-e.t,done,e.cells);e.from=b.n;e.at=b.t;e.len=b.len}
     if(bars!=null)bars+=crossed;
     if(b.cell!==0)return null;
     if(bars==null){bars=0;return null}
@@ -72,13 +84,13 @@ function director({random=Math.random,levels=LEVELS,clock=Date.now}={}){
     const all=eligible(b.scene),pool=all.length>1?all.filter(x=>x!==lastKind):all;
     return start(pool[Math.floor(random0()*pool.length)],b)};
   const random0=()=>d.random();
-  const start=(kind,b,forced=false)=>{const old={played,lastKind,first,luck};lastKind=kind;first=false;luck=null;d.egg={kind,start:b.n,cells:span(b),bar:b.free?1:b.cells,place:b.scene.place,seed:Math.floor(random0()*1e6),t:b.t,forced,seen:0,old};d.log?.push({...d.egg,old:undefined,cell:b.cell,bars,bpm:b.bpm,len:b.len,first:old.first,played:old.played});return d.egg};
+  const start=(kind,b,forced=false)=>{const old={played,lastKind,first,luck};lastKind=kind;first=false;luck=null;d.egg={kind,start:b.n,cells:span(b),from:b.n,at:b.t,len:b.len,p0:0,bar:b.free?1:b.cells,place:b.scene.place,seed:Math.floor(random0()*1e6),t:b.t,forced,seen:0,old};d.log?.push({...d.egg,old:undefined,cell:b.cell,bars,bpm:b.bpm,len:b.len,first:old.first,played:old.played});return d.egg};
   /* it was really on screen for that long. Tells its name once, when a whole second is reached: then it counts as found */
   d.seen=sec=>{const e=d.egg;if(!e||e.forced||e.seen>=1)return null;e.seen+=sec;return e.seen>=1?e.kind:null};
   /* for tests: the next bar line starts it, still on the beat. Never counts as found */
   d.force=kind=>{const old=d.beat;d.beat=b=>{const r=old(b);if(b.cell===0&&KINDS[kind](b.scene)){d.beat=old;return start(kind,b,true)}return r}};
   /* what to paint at beat n + frac; per = boxes per beat of the BPM */
-  d.now=(n,frac,per)=>{const e=d.egg;if(!e)return null;const c=n+frac-e.start;if(c<0||c>=e.cells)return null;return{kind:e.kind,seed:e.seed,p:c/e.cells,beat:c/per,beats:e.cells/per}};
+  d.now=(n,frac,per)=>{const e=d.egg;if(!e)return null;const c=n+frac-e.start;if(c<0||c>=e.cells)return null;const x=n+frac-e.from;return{kind:e.kind,seed:e.seed,p:e.p0+(1-e.p0)*Math.max(0,x)/(e.start+e.cells-e.from),beat:c/per,beats:e.cells/per}};
   return d}
 
 /* ---------- pictures: small pixel maps, two screen pixels per dot ---------- */

@@ -54,16 +54,29 @@ test('pause: nothing is made up for, the time played is kept',()=>{const d=direc
 test('another tempo in the middle: it goes on with the new beat; another meter ends it',()=>{
   const mid=()=>{const d=director({random:()=>0});const p=player(d);while(!d.egg)p.play(1);return[d,p]};
   {const [d,p]=mid(),e=d.egg;p.bpm=150;p.play(.25);assert.equal(d.egg,e);p.bpm=90;p.play(.25);assert.equal(d.egg,e);p.play(2);assert.equal(d.egg,null)}
-  {const [d,p]=mid();p.bpm=20;p.play(.25);assert.equal(d.egg,null,'it would stay for much too long')}
   {const [d,p]=mid();p.set({meter:'3/4'});p.play(.4);assert.equal(d.egg,null)}
   {const [d,p]=mid();p.jump();p.play(.25);assert.equal(d.egg,null)}});
+test('another tempo in the middle: still two to six seconds, still ending with a bar or a beat, and moving on without a jump',()=>{
+  let bars=0,all=0;for(const [m,[cells,per]] of Object.entries(METER))for(const from of [20,48,60,120,200,300])for(const to of [20,30,60,97,120,240,300])for(const after of [1,2,5,9]){
+    const d=director({random:()=>0}),p=player(d);p.set({meter:m});p.bpm=from;while(!d.egg)p.play(m==='free'?.25:1/cells);const e=d.egg,t0=e.t,free=m==='free';
+    // watch it box by box, with the tempo changed after so many boxes
+    let last=e.p??0,end=null,len=60/from/per,prev=null,n=e.start;for(let i=0;i<400&&end==null;i++){const v=d.egg===e?e:null;if(!v){end=prev;break}
+      len=e.len;const t=e.at+(n-e.from)*len;for(let f=0;f<1;f+=.05){const s=d.now(n,f,per);if(!s){end=t+f*len;break}assert.ok(s.p>=last-1e-9&&s.p<=1,'forward only');assert.ok(s.p-last<.05*len/2+.12,'no jump '+(s.p-last));last=s.p}
+      prev=t+len;if(i===after-1)p.bpm=to;p.play(free?.25:1/cells);n++}
+    const sec=end-t0;all++;assert.ok(sec>=1.9||sec>=after*60/from/per-.01,[m,from,to,after,sec].join());assert.ok(sec<=6.05*1.03,[m,from,to,after,sec].join());if((n-e.start)%cells===0)bars++}
+  assert.ok(bars>all/3,bars+' of '+all)});
+test('the case from the review: 120 BPM, at once 60',()=>{const d=director({random:()=>0}),p=player(d);while(!d.egg)p.play(.25);const e=d.egg,t=e.t;p.bpm=60;p.play(.25);assert.equal(d.egg,e);const end=e.at+(e.start+e.cells-e.from)*e.len-t;assert.ok(end>=2&&end<=6,end);assert.equal(e.cells%4,0,'with a whole bar')});
+test('a whole note as one box at 20 BPM: the surprise ends inside the box, and the next one is due from there',()=>{
+  for(const [per,len] of [[.25,12],[.125,24]]){const c=span({cells:4,len,per});assert.ok(c*len>=2&&c*len<=6,len+': '+c*len);assert.ok(Math.abs(c/per-Math.round(c/per))<1e-9,'whole beats');
+    const d=director({random:()=>0});d.level='low';d.log=[];let t=0;for(let n=0;n<40;n++){d.beat({t,n,cell:n%4,cells:4,len,per,bpm:20,key:'x',free:false,scene:SCENE});if(d.egg&&d.egg.start===n){assert.ok(d.now(n,.01,per));assert.equal(d.now(n,6.1/len,per),null)}t+=len}
+    assert.ok(d.log.length>=2);d.log.slice(1).forEach((e,i)=>{const gap=e.t-d.log[i].t-d.log[i].cells*len;assert.ok(gap>=40-1e-6&&gap<40+4*len+1e-6,'gap '+gap)})}});
 test('small steps of live following do not disturb it',()=>{const d=director({random:()=>0});d.log=[];const p=player(d);for(let i=0;i<30;i++){p.bpm=120+(i%2?.8:-.8);p.play(1)}assert.equal(d.log.length,2);for(const e of d.log)assert.equal(e.cell,0)});
 test('dropped frames: the bar count survives',()=>{const d=director({random:()=>0});d.log=[];const p=player(d);p.play(64,2);assert.ok(d.log.length>=1);for(const e of d.log)assert.ok(Math.abs(e.t/2-Math.round(e.t/2))<1e-6)});
 test('length: two to six seconds of whole bars, at every tempo and in every meter',()=>{
   assert.equal(span({cells:4,len:.5,per:1}),8);assert.equal(span({cells:4,len:1,per:1}),4);assert.equal(span({cells:4,len:3,per:1}),2,'20 BPM: two beats, not twelve seconds');assert.equal(span({cells:12,len:1,per:3}),6);
   for(const [m,[cells,per]] of Object.entries(METER))for(let bpm=20;bpm<=300;bpm++){const len=60/bpm/per,c=span({cells,len,per,free:m==='free'}),s=c*len;assert.ok(s>=1.99&&s<=6.01,m+' '+bpm+' '+s);assert.ok(Number.isInteger(c)&&(m==='free'||c%cells===0||cells*len>6&&c%per===0),m+' '+bpm+' '+c)}
   // a video at half speed, and a beat that is not a whole number of boxes
-  assert.equal(span({cells:4,len:6,per:1}),1);assert.ok(span({cells:4,len:12,per:1})===1);assert.ok(span({cells:3,len:1,per:.5})>=1)});
+  assert.equal(span({cells:4,len:6,per:1}),1);assert.equal(span({cells:4,len:12,per:1})*12,4,'a beat of twelve seconds: four seconds of it');assert.ok(span({cells:3,len:1,per:.5})>=1)});
 test('seen for a whole second: told once, never for a forced one, not after it was taken back',()=>{
   const go=force=>{const d=director({random:()=>0});const p=player(d);if(force){d.force('greet');p.play(2)}else while(!d.egg)p.play(.25);return[d,p]};
   {const [d]=go();assert.equal(d.seen(.6),null);assert.equal(d.seen(.3),null);assert.equal(d.seen(.2),d.egg.kind);assert.equal(d.seen(5),null,'only once')}
