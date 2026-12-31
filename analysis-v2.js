@@ -238,9 +238,18 @@
      nearly drowned, at least much more going on at the beats than at the other places between them.
      Soft attacks do neither, but the loudness still rises and falls the same way in every beat. */
   function beatless(f,p,beats,period,start,duration){
-    const own=p.filter(q=>q.t>.1),rises=own.map(q=>q.rise).sort((x,y)=>y-x);if((rises[3]||0)>=3||even(f,beats,period,start,start+duration))return false;
+    const own=p.filter(q=>q.t>.1);if(scattered(f,own,beats,period,start,start+duration))return 'scattered';
+    const rises=own.map(q=>q.rise).sort((x,y)=>y-x);if((rises[3]||0)>=3||even(f,beats,period,start,start+duration))return false;
     // a short stretch fits some grid by chance more easily
     return standOut(own,beats,period)<2.5+.25*Math.max(0,12-duration);
+  }
+  /* Knocks, speech, a wavering tone: clear sounds, but at any moment. A grid fitted to them has no more of the clearest
+     sounds on its beats than elsewhere, and nothing comes back from beat to beat. Music has at least one of the two. */
+  function scattered(f,own,beats,period,a,b){
+    const clear=[...own].sort((x,y)=>y.rise-x.rise).slice(0,Math.max(6,beats.length)),tol=Math.min(.05,period*.12);
+    if(!clear.length||clear.filter(q=>beats.some(t=>Math.abs(t-q.t)<tol)).length>=clear.length*.6)return false;
+    const again=bpm=>(fold(f,a,b,bpm,0,-1)?.same||0)>=.3;
+    return !(again(60/period)||again(30/period)||laid(f,beats,period,a,b).same>=.3||laid(f,beats,period,a,b,2).same>=.3);
   }
   /* The loudness, cut into beats (12 steps each) and laid on top of each other. same: 1 when every beat rises and
      falls alike, about 0 when nothing comes back; noise stays below .5. */
@@ -360,7 +369,11 @@
     const slow=known||slowBeat(features,...wide)||slowBeat(features,start,end);
     // attacks that already sit neatly on a quicker grid are that grid; otherwise the slow beat explains them better
     const noise=!best||best.grid.length<3||beatless(features,p,best.grid.map(b=>b.t),best.t,start,duration);
-    if(slow&&(known||noise?slow.same+slow.level>1:60/slow.bpm>best.t*1.3&&best.concentration<.55&&!everyBeat(features,start,end,60/best.t))){const t=60/slow.bpm,shift=start+mod(slow.phase-start,t),grid=buildGrid(p,start,end,t,shift);
+    // (a grid that fell only for its scattered sounds: the slow beat behind them counts as behind any other grid, if it truly swells and fades; hiss does not)
+    // One new sound per slow beat, always the same way and next to nothing in between: that is the beat, however well its half or third fits.
+    const plain=()=>slow.same>.8&&slow.level>.9&&slow.between<.25&&slow.hits>=.95;
+    const behind=()=>60/slow.bpm>best.t*1.3&&(plain()||best.concentration<.55&&!everyBeat(features,start,end,60/best.t));
+    if(slow&&(known||noise?slow.same+slow.level>1||noise==='scattered'&&slow.level>.28&&behind():behind())){const t=60/slow.bpm,shift=start+mod(slow.phase-start,t),grid=buildGrid(p,start,end,t,shift);
       best={t,grid,shift,coverage:slow.hits,concentration:clamp(slow.same,0,1),merit:0,slow}}
     if(!best||best.grid.length<3)return empty(duration);
     // Refine pulse spacing using matched actual events. A local fit improves
@@ -369,7 +382,8 @@
     for(let i=0;i<g.length;i++)if(g[i].amp>.15){sx+=i;sy+=g[i].t;sxx+=i*i;sxy+=i*g[i].t;c++}
     const den=c*sxx-sx*sx;let period=best.t;
     if(c>=4&&den>0){const q=(c*sxy-sx*sy)/den;if(Math.abs(q/period-1)<.045)period=q}
-    const confidence=round(clamp((.52*best.coverage+.48*best.concentration)*Math.min(1,(g.length-1)/7),0,1)),read=meterOf(g,p,period);
+    // a slow beat may have been found with what was heard before the window: those beats are evidence too
+    const heard=Math.max(g.length,best.slow?.n||0),confidence=round(clamp((.52*best.coverage+.48*best.concentration)*Math.min(1,(heard-1)/7),0,g.length<5&&heard>g.length?.5:1)),read=meterOf(g,p,period);
     let mt=read,beatsAt=g;
     if(isHemiola(g.map(b=>b.t),p,read)){const q=period*1.5,grid=buildGrid(p,start,end,q,g[read.phase].t),m=meterOf(grid,p,q);if(m.unit==='dq'){mt=m;beatsAt=grid;period=q}}
     if(confidence<.18)return empty(duration);

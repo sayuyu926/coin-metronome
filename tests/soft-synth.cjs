@@ -45,8 +45,11 @@ function soft(seed){
 /* The same everywhere: tempo x loudness x attack x hiss, one held note per beat. */
 function grid(bpm,gain,att,snr,seed=1){const c=play([{bpm,meter:'4/4',beats:4,bars:Math.ceil(Math.max(28,960/bpm)*bpm/240)}],{voice:'wind',att,snr,seed,busy:0});if(gain!==1)c.samples=c.samples.map(v=>v*gain);return c}
 /* No music at all. */
-const NOISE=['hiss','room','rumble','hum','fan','crowd','drone','silence'];
-function nothing(kind,seed,sec=30,sr=SR){const r=mix(seed*31337+7),x=new Float32Array(Math.round(sec*sr)),amp=[.3,.05,.01,.002][seed%4];if(kind==='silence')return x;let a=0,g=.5,to=.5;const w=1+r()*.6;
+const NOISE=['hiss','room','rumble','hum','fan','crowd','drone','silence','knocks','waver'];
+/* clear sounds at any moment: a knock now and then, or a held tone that is pushed out of tune */
+function events(kind,r,x,sr){const f=120+500*r(),tau=.08+.3*r(),lev=.02+.03*r(),hiss=.003+.02*r();let at=0,e=0;
+  for(let i=0;i<x.length;i++){const t=i/sr;if(t>=at){at=t+.05+r()**2;e=r()}e*=Math.exp(-1/(tau*sr));const n=2*r()-1;x[i]=kind==='waver'?lev*Math.sin(6.2832*f*t+e*7)+n*hiss:lev*.3*Math.sin(6.2832*f*t)+n*(e*.03+hiss*.3)}return x}
+function nothing(kind,seed,sec=30,sr=SR){const r=mix(seed*31337+7),x=new Float32Array(Math.round(sec*sr)),amp=[.3,.05,.01,.002][seed%4];if(kind==='silence')return x;if(kind==='knocks'||kind==='waver')return events(kind,r,x,sr);let a=0,g=.5,to=.5;const w=1+r()*.6;
   for(let i=0;i<x.length;i++){const n=2*r()-1,s=i/sr;if(kind==='hiss')a=n;else if(kind==='room')a=.95*a+.3*n;else if(kind==='rumble')a=.995*a+.1*n;else if(kind==='hum')a=.6*Math.sin(377*s)+.25*Math.sin(754*s)+.2*n;else if(kind==='fan')a=n*(.75+.25*Math.sin(w*s));
     else if(kind==='drone')a=.5*Math.sin(691*s+.8*Math.sin(.9*w*s))+.3*Math.sin(1036*s)+.1*n;else{if(i%Math.round(sr*.18)===0)to=.2+r()*.8;g+=(to-g)*8.8/sr;a=.9*a+.3*n}
     x[i]=amp*(kind==='crowd'?a*g:a)}return x}
