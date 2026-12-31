@@ -50,7 +50,7 @@ test('a very soft middle part is music: its own tempo and meter, or simply more 
 const pushed=(seed,sec)=>{let at=0,g=0,e=0;const r=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2147483648-1);return Float32Array.from({length:sec*SR},(_,i)=>{const t=i/SR,n=r();if(t>=at){at=t+.04+((1+r())/2)**2*.98;g=(r()+1)/2;e=g}e*=Math.exp(-1/(.18*SR));return n*.01+.02*Math.sin(2*Math.PI*340*t+e*7)})};
 test('sounds at irregular moments are no beat, in any window live following looks at',()=>{
   let windows=0,single=0;for(const seed of [1009,1016,...Array.from({length:12},(_,i)=>1000+i)]){const x=pushed(seed,30);let last=null;for(let end=12;end<=30;end+=2){const from=Math.max(0,end-24),e=estimate(x.subarray(from*SR,end*SR),SR,{lead:Math.max(0,end-from-12)});windows++;if(e.bpm)single++;
-    // index.html takes an unsure tempo only when it is heard twice in a row
+    // index.html takes an unsure tempo only when it is heard three times in a row
     assert.ok(!e.bpm||e.confidence<=.5&&!(last&&Math.abs(e.bpm/last-1)<.035),seed+' until '+end+': '+e.bpm+' '+e.confidence);last=e.bpm}}
   assert.ok(single<=windows*.03,single+' of '+windows);
   const {nothing}=require('./soft-synth.cjs');let read=0;for(const kind of ['knocks','waver'])for(let s=0;s<40;s++)if(estimate(nothing(kind,s,12),SR).bpm)read++;assert.ok(read<=4,read+' of 80')});

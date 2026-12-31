@@ -836,6 +836,7 @@ const phasePublishLive=(map,context)=>{const session=phaseLiveSession;
 };
 const phaseLiveEstimate=e=>{
  if(phaseMode!=='smart'||!phaseLiveSession||!e||!Number.isFinite(e.bpm))return;
+ if(e.confidence<.37)phaseLiveSession.row=0;
  if(e.confidence<.37)return phaseUI?.setLive({active:true,starting:false,status:'目前拍點不夠清楚，先沿用現在的速度。',muted:phaseLiveMute});
  const rate=Y?Y.rate:1;
  if(Y&&(!yLive()||Y.state!==1))return;
@@ -844,9 +845,9 @@ const phaseLiveEstimate=e=>{
    phaseLiveReset();phaseLiveLast={pos:now,wall};phaseUI?.setLive({active:true,starting:false,status:'已偵測影片跳轉，正在重新定位拍子。',muted:phaseLiveMute});return;
  }
  phaseLiveLast={pos:now,wall};
- const session=phaseLiveSession,mc=Number(e.meterConfidence)||0,speed=e.bpm/rate,steady=!!session.speed&&Math.abs(speed/session.speed-1)<.035;session.speed=speed;
- // knocks and voices fit some tempo now and then, but not the same one twice: what is unsure has to be heard again
- if(e.confidence<=.5&&!steady)return phaseUI?.setLive({active:true,starting:false,status:'目前拍點不夠清楚，先沿用現在的速度。',muted:phaseLiveMute});
+ const session=phaseLiveSession,mc=Number(e.meterConfidence)||0,speed=e.bpm/rate,steady=!!session.speed&&Math.abs(speed/session.speed-1)<.035;session.speed=speed;session.row=steady&&session.row?session.row+1:1;
+ // knocks and voices fit some tempo now and then, but not the same one for long: what is unsure has to be heard three times in a row
+ if(e.confidence<=.5&&session.row<3)return phaseUI?.setLive({active:true,starting:false,status:'目前拍點不夠清楚，先沿用現在的速度。',muted:phaseLiveMute});
  // coming back to a passage whose meter was confirmed: use that until this listening is sure
  const mine=phaseLiveMap(phaseCurrentContext())?.sections;
  const heard=mine?.find(s=>s.live&&!s.guess&&now>=s.start&&now<s.end);
@@ -883,7 +884,7 @@ const phaseStartLive=source=>{
  phaseLiveLast=null;
  phaseUI?.setLive({active:true,starting:true,status:'等待瀏覽器音訊分享權限。',muted:true});
  // The initiating click directly invokes the browser permission chooser.
- const request=RhythmLive.start({source,onEstimate:e=>{if(token===phaseLiveEpoch)phaseLiveEstimate(e)},onStatus:s=>{if(token!==phaseLiveEpoch)return;if(s.gap)phaseLiveGap();/* the page has already said what it did with an estimate */if(!s.estimate)phaseUI?.setLive({active:RhythmLive.active||phaseLiveStarting,starting:phaseLiveStarting,status:s.message,muted:phaseLiveMute,progress:s.progress})},onEnded:o=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:o?.error||(o?.reason==='manual'?'已停止聆聽。':'音訊分享已結束，可再次開始。'),muted:false})}});
+ const request=RhythmLive.start({source,onEstimate:e=>{if(token===phaseLiveEpoch)phaseLiveEstimate(e)},onStatus:s=>{if(token!==phaseLiveEpoch)return;if(s.gap)phaseLiveGap();if((s.gap||s.unclear)&&phaseLiveSession)phaseLiveSession.row=0;/* the page has already said what it did with an estimate */if(!s.estimate)phaseUI?.setLive({active:RhythmLive.active||phaseLiveStarting,starting:phaseLiveStarting,status:s.message,muted:phaseLiveMute,progress:s.progress})},onEnded:o=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:o?.error||(o?.reason==='manual'?'已停止聆聽。':'音訊分享已結束，可再次開始。'),muted:false})}});
  audio().catch(()=>{});
  Promise.resolve(request).then(x=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;if(x&&phaseLiveSession){phaseLiveSession.origin=performance.now();phaseUI?.setLive({active:true,starting:false,status:Y?'請播放影片，正在收集拍點…':'正在收集拍點，未載入影片時以聆聽時間記錄。',muted:phaseLiveMute})}}).catch(err=>{if(token!==phaseLiveEpoch)return;phaseLiveStarting=false;phaseLiveSession=null;phaseSetMute(false);phaseUI?.setLive({active:false,starting:false,status:err?.userMessage||err?.message||'無法取得音訊，請確認分享權限或改用麥克風。',muted:false})});
 };

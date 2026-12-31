@@ -117,7 +117,7 @@
       if(!valid(s)||epoch!==s.epoch)return;
       if(finishedAt-capturedAt>Math.max(6500,s.updateSeconds*2200)){status(s,'listening','上一段分析已過時，將使用最新音訊。',{progress:1});return;}
       if(!result||!Number.isFinite(+result.bpm)||+result.bpm<20||+result.bpm>300||!(+result.confidence>=.12)){
-        status(s,'listening','目前拍點不明顯；繼續聆聽，不任意更改節拍。',{progress:1});return;
+        status(s,'listening','目前拍點不明顯；繼續聆聽，不任意更改節拍。',{progress:1,unclear:true});return;
       }
       const clipLength=samples.length/s.sr,beats=Array.from(result.beats||[]).map(Number).filter(x=>Number.isFinite(x)&&x>=0&&x<=clipLength+.25).sort((a,b)=>a-b),latestBeat=beats.length?beats[beats.length-1]:null;
       const inferred=Number.isFinite(+result.anchor)&&result.anchor!=null&&+result.anchor>=0&&+result.anchor<=clipLength+.25;
