@@ -279,17 +279,19 @@
   const SLOW=72,CELLS=20;
   /* The new sounds of a stretch, cut into beats and laid on top of each other. drift: the last beat is that much longer.
      same: does every beat look alike? hits: how many beats have a sound; between: the most that happens elsewhere. */
+  let sheet=new Float64Array(0);const shape=new Float64Array(CELLS); // used again on every call: there are thousands of them
   function fold(f,from,to,bpm,drift=0,least=.4){
     const E=f.onset,at=t=>E[clamp(Math.round(t*f.fps),0,E.length-1)],step=60/bpm,n=Math.floor((to-from)/step);if(n<4)return null;
-    const shape=new Float64Array(CELLS),rows=[];let all=0,t=from+((to-from)-n*step)/2;const t0=t;
-    for(let i=0;i<n;i++){const row=new Float64Array(CELLS),own=step*(1+drift*((i+.5)/n-.5));let s=0,x=at(t);for(let k=0;k<CELLS;k++){const y=at(t+(k+1)/CELLS*own);row[k]=y-x;s+=y-x;x=y}t+=own;
-      for(let k=0;k<CELLS;k++){row[k]-=s/CELLS;shape[k]+=row[k]/n;all+=row[k]*row[k]}rows.push(row)}
+    shape.fill(0);if(sheet.length<n*CELLS)sheet=new Float64Array(n*CELLS*2);const row=sheet;let all=0,t=from+((to-from)-n*step)/2;const t0=t;
+    for(let i=0,o=0;i<n;i++,o+=CELLS){const own=step*(1+drift*((i+.5)/n-.5));let s=0,x=at(t);for(let k=0;k<CELLS;k++){const y=at(t+(k+1)/CELLS*own);row[o+k]=y-x;s+=y-x;x=y}t+=own;
+      for(let k=0;k<CELLS;k++){const v=row[o+k]-=s/CELLS;shape[k]+=v/n;all+=v*v}}
     let kept=0;for(const v of shape)kept+=v*v*n;const same=all?(n*kept/all-1)/(n-1):0;if(same<least)return null;
     const near=(a,k)=>a[mod(k-1,CELLS)]+a[mod(k,CELLS)]+a[mod(k+1,CELLS)];let top=0;for(let k=1;k<CELLS;k++)if(near(shape,k)>near(shape,top))top=k;
     const floor=[...shape.keys()].map(k=>near(shape,k)).sort((x,y)=>x-y)[CELLS>>2],peak=near(shape,top)-floor;
     let between=0;for(let k=4;k<=CELLS-4;k++)between=Math.max(between,near(shape,top+k)-floor);
+    let hits=0;for(let i=0;i<n;i++){const o=i*CELLS;if(row[o+mod(top-1,CELLS)]+row[o+top]+row[o+mod(top+1,CELLS)]-floor>peak*.35)hits++}
     const mid=Math.floor(n/2);let start=t0;for(let i=0;i<mid;i++)start+=step*(1+drift*((i+.5)/n-.5));
-    return {bpm,same,between:between/peak,hits:rows.filter(r=>near(r,top)-floor>peak*.35).length/n,phase:start+(top+.5)/CELLS*step,drift,n,from,to};
+    return {bpm,same,between:between/peak,hits:hits/n,phase:start+(top+.5)/CELLS*step,drift,n,from,to};
   }
   // does the loudness come back with the same beat? In noise it does not.
   function alike(f,z){const step=60/z.bpm,own=[];for(let k=Math.ceil((z.from-z.phase)/step);z.phase+k*step<z.to;k++)own.push(z.phase+k*step);return Math.max(0,laid(f,own,step,z.from,z.to).same)}
