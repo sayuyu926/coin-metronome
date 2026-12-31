@@ -26,14 +26,15 @@ const fmt=(n,frac=false)=>{
 const round=v=>Math.round(v*100)/100;
 const clone=o=>o==null?null:JSON.parse(JSON.stringify(o));
 const tr=s=>global.I18n?.t(s)??s,
- fillName=(i,s)=>global.I18n?.fill?global.I18n.fill(i,s):i.value=s||'',typedName=i=>global.I18n?.typed?global.I18n.typed(i):i.value.trim();
+ fillName=(i,s)=>global.I18n?.fill?global.I18n.fill(i,s):i.value=s||'',typedName=i=>global.I18n?.typed?global.I18n.typed(i):i.value.trim(),
+ plain=s=>global.I18n?.plain?global.I18n.plain(s):s,marked=s=>!!global.I18n?.marked?.(s),titleOf=x=>global.I18n?.mark?global.I18n.mark(x.name||'',!!x.own):x.name||''; // own: a person chose this name (i18n.js)
 const text=(tag,s,klass)=>{const x=document.createElement(tag);if(klass)x.className=klass;if(s!==undefined)x.textContent=s;return x};
 const el=(tag,attrs={},s)=>{const x=text(tag,s);for(const [k,v]of Object.entries(attrs)){if(v!==undefined&&v!==null)x.setAttribute(k,String(v))}return x};
 const button=(label,klass,fn)=>{const b=text('button',label,klass);b.type='button';if(fn)b.addEventListener('click',fn);return b};
 const NAME=260; // the same as for remembered songs and links (index.html)
 function contextOf(c={},duration){
  const type=['file','youtube','manual','demo'].includes(c.type||c.source)?c.type||c.source:'manual';
- return {type,source:type,name:typeof c.name==='string'?c.name.slice(0,NAME):'',...(typeof c.id==='string'?{id:c.id.slice(0,512)}:{}),...(validNum(c.duration)&&valueNum(c.duration)>0?{duration:valueNum(c.duration)}:validNum(duration)&&valueNum(duration)>0?{duration:valueNum(duration)}:{})};
+ return {type,source:type,name:typeof c.name==='string'?plain(c.name).slice(0,NAME):'',...(c.own||marked(c.name)?{own:true}:{}),...(typeof c.id==='string'?{id:c.id.slice(0,512)}:{}),...(validNum(c.duration)&&valueNum(c.duration)>0?{duration:valueNum(c.duration)}:validNum(duration)&&valueNum(duration)>0?{duration:valueNum(duration)}:{})};
 }
 function timesOf(a,duration){
  if(!Array.isArray(a)&&!ArrayBuffer.isView(a))return [];
@@ -207,7 +208,7 @@ function mount(options={}){
   if(progress===1)setTimeout(()=>{if(progress===1){progressWrap.hidden=true}},1600);
  }
  function setAnalysisStatus(s,error=false){showStatus(typeof s==='string'?s:s?.message||'',error||!!s?.error)}
- function setContext(c={}){context=contextOf(c,map?.duration);if(!dirty)fillName(saveName,context.name);render()}
+ function setContext(c={}){context=contextOf(c,map?.duration);if(!dirty)fillName(saveName,titleOf(context));render()}
  let waiting=null; // newest live map while a field in the list has the focus
  const sameSource=c=>{const n=contextOf(c);return n.id||context.id?n.id===context.id:n.name===context.name};
  const editing=()=>list.contains(document.activeElement)&&/^(INPUT|SELECT)$/.test(document.activeElement.tagName);
@@ -230,7 +231,7 @@ function mount(options={}){
     waiting=null;map=next;if(currentSaveId)dirty=true;page=Math.min(page,Math.max(0,Math.ceil(map.sections.length/PAGE)-1));render();return clone(map);
    }
    waiting=null;map=next;context=contextOf(c,map?.duration);page=0;dirty=false;currentSaveId=null;
-   fillName(saveName,context.name);render();
+   fillName(saveName,titleOf(context));render();
    if(opts.notify)notifyChange();
    return clone(map);
   }catch(e){showStatus(e.message,true);return null}
@@ -382,7 +383,7 @@ function mount(options={}){
  }
  function render(){
   const has=!!map;
-  contextTitle.textContent=context.name|| (has?'未命名時間軸':'');
+  contextTitle.textContent=titleOf(context)|| (has?'未命名時間軸':'');
   if(has){
    let min=Infinity,max=-Infinity;for(const s of map.sections){min=Math.min(min,s.bpm);max=Math.max(max,s.bpm)}
    summary.textContent=fmt(map.duration)+'・'+map.sections.length+' 段・'+(min===max?String(min):min+'–'+max)+' BPM'+(dirty?'・未儲存':'');
@@ -394,22 +395,22 @@ function mount(options={}){
  function updateSaved(selected){
   let v=[];try{const raw=global.localStorage.getItem(STORE);if(raw){const data=JSON.parse(raw);if(Array.isArray(data))v=data.filter(x=>x&&typeof x.id==='string'&&typeof x.name==='string'&&x.map&&x.context)}}catch(e){showStatus('無法讀取本機儲存；仍可使用 JSON 匯入。',true)}
   savedCache=v;saved.replaceChildren(el('option',{value:''},v.length?'請選擇時間軸':'沒有已儲存的時間軸'));
-  for(const item of v){const o=el('option',{value:item.id,'data-user':''},item.name+'・'+fmt(valueNum(item.map.duration)));saved.append(o)}
+  for(const item of v){const o=el('option',{value:item.id,'data-user':''},titleOf(item)+'・'+fmt(valueNum(item.map.duration)));saved.append(o)}
   if(selected&&v.some(x=>x.id===selected))saved.value=selected;
   load.disabled=!saved.value;delSaved.disabled=!saved.value;
  }
  saved.addEventListener('change',()=>{load.disabled=delSaved.disabled=!saved.value});
  function writeSaved(arr){try{global.localStorage.setItem(STORE,JSON.stringify(arr));return true}catch(e){showStatus('本機儲存空間不足或不可用，請改用匯出 JSON 備份。',true);return false}}
- function getName(){return (typedName(saveName)||context.name||'未命名時間軸').slice(0,NAME)}
+ function getName(){const n=typedName(saveName)||titleOf(context)||'未命名時間軸';return marked(n)?n:n.slice(0,NAME)} // with the mark; plain() is what gets stored
  function saveLocal(){
   flush();
   if(!map)return;
-  const name=getName();
+  const name=getName(),title=plain(name),own=marked(name);
   const prior=savedCache.find(x=>x.id===currentSaveId);
-  const replacing=prior?.name===name;
+  const replacing=!!prior&&titleOf(prior)===name;
   if(!replacing&&savedCache.length>=MAX_MAPS){showStatus('本機最多保留 '+MAX_MAPS+' 份時間軸。請先匯出備份並手動刪除不需要的記錄。',true);return}
   const id=replacing?prior.id:('rm-'+Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,8));
-  const item={id,name,updated:Date.now(),map:clone(map),context:clone(context),mode};
+  const item={id,name:title,...(own?{own}:{}),updated:Date.now(),map:clone(map),context:clone(context),mode};
   const arr=[item,...savedCache.filter(x=>x.id!==id)];
   if(!writeSaved(arr))return;
   currentSaveId=id;dirty=false;fillName(saveName,name);updateSaved(id);render();showStatus('已儲存「'+name+'」。');
@@ -419,22 +420,22 @@ function mount(options={}){
   if(!item)return;
   try{
    const newMap=normalizeMap(item.map,item.context);waiting=null;map=newMap;context=contextOf(item.context,map.duration);
-   currentSaveId=item.id;dirty=false;page=0;fillName(saveName,item.name);render();notifyChange();
+   currentSaveId=item.id;dirty=false;page=0;fillName(saveName,titleOf(item));render();notifyChange();
    if(MODES.includes(item.mode))setMode(item.mode,{notify:true});
-   showStatus('已載入「'+item.name+'」。如需跟原音樂同步，請開啟對應的來源。');
+   showStatus('已載入「'+titleOf(item)+'」。如需跟原音樂同步，請開啟對應的來源。');
   }catch(e){showStatus('此時間軸無法讀取：'+e.message,true)}
  }
  function removeLocal(){
   const item=savedCache.find(x=>x.id===saved.value);if(!item)return;
-  if(!global.confirm(tr('刪除已儲存的「'+item.name+'」？')))return;
+  if(!global.confirm(plain(tr('刪除已儲存的「'+titleOf(item)+'」？'))))return;
   if(writeSaved(savedCache.filter(x=>x.id!==item.id))){if(currentSaveId===item.id)currentSaveId=null;updateSaved();showStatus('已刪除儲存記錄；目前編輯中的時間軸不受影響。')}
  }
  function exportMap(){
   if(!map)return;
   try{
-   const data={format:FORMAT,version:1,name:getName(),context:clone(context),mode,map:clone(map)};
+   const data={format:FORMAT,version:1,name:plain(getName()),...(marked(getName())?{own:true}:{}),context:clone(context),mode,map:clone(map)};
    const u=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
-   const a=el('a',{href:u,download:getName().replace(/[\\/:*?"<>|]/g,'_')+'.rhythm.json'});
+   const a=el('a',{href:u,download:plain(getName()).replace(/[\\/:*?"<>|]/g,'_')+'.rhythm.json'});
    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000);
    showStatus('已準備時間軸 JSON 下載。');
   }catch(e){showStatus('無法建立下載檔：'+(e.message||'未知錯誤'),true)}
@@ -447,7 +448,7 @@ function mount(options={}){
    const data=JSON.parse(await file.text());
    if(data.format!==FORMAT||data.version!==1)throw Error('不是支援的節拍時間軸 JSON 格式。');
    const imported=normalizeMap(data.map,data.context);
-   waiting=null;map=imported;context=contextOf(data.context,map.duration);currentSaveId=null;dirty=true;page=0;fillName(saveName,typeof data.name==='string'?data.name.slice(0,NAME):context.name);
+   waiting=null;map=imported;context=contextOf(data.context,map.duration);currentSaveId=null;dirty=true;page=0;fillName(saveName,typeof data.name==='string'?titleOf({name:data.name.slice(0,NAME),own:data.own===true}):titleOf(context));
    render();notifyChange();if(MODES.includes(data.mode))setMode(data.mode,{notify:true});
    showStatus('已匯入時間軸。請儲存或載入相符的音樂來源。');
   }catch(e){showStatus('匯入失敗：'+(e.message||'格式錯誤'),true)}
