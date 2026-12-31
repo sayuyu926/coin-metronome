@@ -70,7 +70,7 @@
           // Avoid duplicate spectral transients within one acoustic attack.
           const lastp=peaks[peaks.length-1];if(lastp&&p.t-lastp.t<.065){if(p.strength>lastp.strength)peaks[peaks.length-1]=p}else peaks.push(p);
         }
-        return {peaks,fps,duration:samples.length/sampleRate,silences:quietSpans(rms,fps,Math.sqrt(total/Math.max(1,F))),quiet:peak<.0015||Math.sqrt(total/Math.max(1,F))<.00015,signalRms:Math.sqrt(total/Math.max(1,F))};
+        return {peaks,fps,level:Float32Array.from(rms,v=>Math.log(v+1e-5)),duration:samples.length/sampleRate,silences:quietSpans(rms,fps,Math.sqrt(total/Math.max(1,F))),quiet:peak<.0015||Math.sqrt(total/Math.max(1,F))<.00015,signalRms:Math.sqrt(total/Math.max(1,F))};
       }
     }
   }
@@ -218,11 +218,37 @@
   }
   /* Is there a beat at all? Hiss, hum and a murmuring crowd are full of tiny peaks, and some grid always fits
      them a little. Real beats stand out: attacks well above what surrounds them, or, when the music is
-     nearly drowned, at least much more going on at the beats than at the other places between them. */
-  function beatless(p,beats,period,duration){
-    const own=p.filter(q=>q.t>.1),rises=own.map(q=>q.rise).sort((x,y)=>y-x);if((rises[3]||0)>=3)return false;
+     nearly drowned, at least much more going on at the beats than at the other places between them.
+     Soft attacks do neither, but the loudness still rises and falls the same way in every beat. */
+  function beatless(f,p,beats,period,start,duration){
+    const own=p.filter(q=>q.t>.1),rises=own.map(q=>q.rise).sort((x,y)=>y-x);if((rises[3]||0)>=3||even(f,beats,period,start,start+duration))return false;
     // a short stretch fits some grid by chance more easily
     return standOut(own,beats,period)<2.5+.25*Math.max(0,12-duration);
+  }
+  /* The loudness, cut into beats (12 steps each) and laid on top of each other. same: 1 when every beat rises and
+     falls alike, about 0 when nothing comes back; noise stays below .5. */
+  const EVEN=.6,STEPS=12;
+  // in pairs too: slow notes are easily counted twice as fast, with a sound on every other beat only
+  const even=(f,beats,period,a,b)=>laid(f,beats,period,a,b).same>EVEN||laid(f,beats,period,a,b,2).same>EVEN;
+  function laid(f,beats,period,start,end,by=1){
+    let sx=0,sy=0,sxx=0,sxy=0,c=0;for(const t of beats){const k=Math.round((t-beats[0])/period);sx+=k;sy+=t;sxx+=k*k;sxy+=k*t;c++}
+    const den=c*sxx-sx*sx,beat=den?(c*sxy-sx*sy)/den:period,first=c?(sy-beat*sx)/c:start,step=beat*by,rows=[],none={same:0,step,first,row:()=>null};
+    if(!(step>.15&&step<6))return none;
+    const row=n=>{const out=[];let sum=0;if(first+n*step<0||first+(n+1)*step>f.duration)return null;
+      for(let k=0;k<STEPS;k++){const a=Math.round((first+(n+k/STEPS)*step)*f.fps),b=Math.max(a+1,Math.round((first+(n+(k+1)/STEPS)*step)*f.fps));let s=0;for(let i=a;i<b;i++)s+=f.level[Math.min(i,f.level.length-1)];out.push(s/=b-a);sum+=s}
+      return out.map(x=>x-sum/STEPS)};
+    for(let n=Math.ceil((start-first)/step-1e-6);first+(n+1)*step<=end+1e-6;n++){const x=row(n);if(x)rows.push(x)}
+    const n=rows.length;if(n<4)return none;
+    let all=0,kept=0;const shape=[];for(let k=0;k<STEPS;k++){let m=0;for(const x of rows){m+=x[k];all+=x[k]*x[k]}shape.push(m/n);kept+=m*m/n}
+    return {same:all?(n*kept/all-1)/(n-1):0,step,first,row,shape};
+  }
+  /* How far the beats of a window go on past from, in one direction, until two in a row are missing. */
+  function carriesOn(f,w,from,dir){
+    if(!w.bpm)return null;const l=laid(f,w.beats,60/w.bpm,w.start,w.end);if(l.same<.3||!l.shape)return null;
+    let last=null,miss=0;for(let n=Math.floor((from-l.first)/l.step);miss<2;n+=dir){const x=l.row(n);if(!x)break;
+      let xy=0,xx=0,yy=0;for(let k=0;k<STEPS;k++){xy+=x[k]*l.shape[k];xx+=x[k]*x[k];yy+=l.shape[k]*l.shape[k]}
+      if(xy/Math.sqrt(xx*yy||1)>.7){last=l.first+(n+(dir>0?1:0))*l.step;miss=0}else miss++}
+    return last;
   }
   /* How much more there is at the beats than at the quieter places between them. About 1 for noise. */
   function standOut(own,beats,period){
@@ -282,7 +308,7 @@
     let mt=read,beatsAt=g;
     if(isHemiola(g.map(b=>b.t),p,read)){const q=period*1.5,grid=buildGrid(p,start,end,q,g[read.phase].t),m=meterOf(grid,p,q);if(m.unit==='dq'){mt=m;beatsAt=grid;period=q}}
     if(confidence<.18)return empty(duration);
-    if(beatless(p,beatsAt.map(b=>b.t),period,duration))return {...empty(duration),beatless:true};
+    if(beatless(features,p,beatsAt.map(b=>b.t),period,start,duration))return {...empty(duration),beatless:true};
     const anchor=beatsAt[Math.min(mt.phase,beatsAt.length-1)]?.t??beatsAt[0]?.t??start;
     // attacks per second, ignoring the small peaks that hiss and room noise add
     const loudest=raw.map(q=>q.strength).sort((x,y)=>x-y)[Math.floor(raw.length*.9)]||0;
@@ -577,11 +603,13 @@
     for(let i=0;i<windows.length;i++){if(!windows[i].beatless)continue;
       let j=i;while(windows[j+1]?.beatless)j++;
       const before=windows[i-1],after=windows[j+1],mid=(a,b)=>(a.center+b.center)/2;
-      const a=before?(clear(before.start,windows[i].center).at(-1)?.t??mid(before,windows[i]))+(before.bpm?Math.min(1.5,48/before.bpm):0):from;
-      const b=after?clear(windows[j].center,after.end)[0]?.t-.02||mid(windows[j],after):to;i=j;
+      const last=before&&clear(before.start,windows[i].center).at(-1)?.t,first=after&&clear(windows[j].center,after.end)[0]?.t;
+      const on=before&&carriesOn(f,before,before.center,1),back=after&&carriesOn(f,after,after.center,-1);
+      const a=before?Math.max((last??(on==null?mid(before,windows[i]):0))+(before.bpm?Math.min(1.5,48/before.bpm):0),on??0):from;
+      const b=after?Math.min(first!=null?first-.02:back==null?mid(windows[j],after):to,back??to):to;i=j;
       if(b-a<4&&(before||after))continue;
       // very slow beats under loud hiss are too few for one window: do those next to it simply go on here?
-      const goesOn=(w,x,y)=>{const step=60/w.bpm,own=[];for(let k=Math.ceil((x-w.anchor)/step);w.anchor+k*step<y;k++)own.push(w.anchor+k*step);return own.length>2&&standOut(peaksIn(f,x-1,y+1),own,step)>1.8};
+      const goesOn=(w,x,y)=>{const step=60/w.bpm,own=[];for(let k=Math.ceil((x-w.anchor)/step);w.anchor+k*step<y;k++)own.push(w.anchor+k*step);return own.length>2&&(standOut(peaksIn(f,x-1,y+1),own,step)>1.8||laid(f,own,step,x,y).same>EVEN)};
       if(before?.bpm&&goesOn(before,a,Math.min(b,a+10))||after?.bpm&&goesOn(after,Math.max(a,b-10),b))continue;
       if(a>at+.05)out.push([at,a]);out.push([a,b,'silent']);at=b}
     if(!out.length)return null;
@@ -599,11 +627,13 @@
     if(f.quiet||f.peaks.length<4){onProgress?.(1);return {...empty(duration),sections:[normalizeSection({...empty(duration),start:0,silent:true},duration)]}};
     // music on either side of a long pause is analysed on its own: the beat may well
     // come back at another place, and the pause itself is no evidence of anything
-    const spans=[];let at=0;for(const [a,b] of f.silences){if(a>at+.05)spans.push([at,a]);spans.push([a,b,'silent']);at=b}if(duration>at+.05||!spans.length)spans.push([at,duration]);
-    if(!spans.some(([a,b,quiet])=>!quiet&&b-a>=3))spans.splice(0,spans.length,[0,duration]);
-    const sections=[],beats=[];let told=.68;
+    // so quiet that it looks like a pause, yet with a steady beat: very soft music, analysed on its own as well
+    const pulse=(a,b)=>{for(let c=a;b-c>=4;c+=6){const w=estimateWindow(f,c,Math.min(b,c+12));if(w.confidence>.6&&laid(f,w.beats,60/w.bpm,c,Math.min(b,c+12)).same>EVEN)return true}return false};
+    const spans=[];let at=0;for(const [a,b] of f.silences){if(a>at+.05)spans.push([at,a]);spans.push([a,b,pulse(a,b)?'soft':'silent']);at=b}if(duration>at+.05||!spans.length)spans.push([at,duration]);
+    if(!spans.some(([a,b,kind])=>kind!=='silent'&&b-a>=3))spans.splice(0,spans.length,[0,duration]);
+    const sections=[],beats=[];let told=.68,wasSoft=false;
     while(spans.length){
-      const [from,to,quiet]=spans.shift();
+      const [from,to,kind]=spans.shift(),quiet=kind==='silent',soft=kind==='soft';
       if(quiet||to-from<3){
         // silence observes nothing. A few beats between two pauses are heard, but too few to judge.
         const heard=!quiet&&peaksIn(f,from,to).length>0;
@@ -627,7 +657,13 @@
       if(rest){spans.unshift(...rest);continue}
       const part=buildSections(windows,f,to,from);
       if(!part.sections.length)sections.push({start:round(from),end:round(to),borrow:true,heard:true});
-      sections.push(...part.sections);beats.push(...part.beats);
+      // the same music, only softer or louder from here on, is one section
+      const prev=sections.at(-1),next=part.sections[0];
+      if(prev&&next&&(soft||wasSoft)&&!prev.borrow&&prev.meter===next.meter&&prev.unit===next.unit&&Math.abs(prev.bpm/next.bpm-1)<.02){
+        const step=60/prev.bpm*(+prev.meter.split('/')[0]||1)/(prev.unit==='dq'?3:1),gap=(next.anchor-prev.anchor)/step;
+        // counted from the first beat before it, the next first beat falls into place
+        if(Math.abs(gap-Math.round(gap))*step<.25*60/prev.bpm+.004*(next.start-prev.start)){prev.end=next.end;prev.confidence=Math.min(prev.confidence,next.confidence);prev.meterConfidence=Math.min(prev.meterConfidence,next.meterConfidence);part.sections.shift()}}
+      sections.push(...part.sections);beats.push(...part.beats);wasSoft=soft;
     }
     // those stretches keep the speed of the music before them (at the very start: after them)
     sections.forEach((s,i)=>{if(!s.borrow)return;
