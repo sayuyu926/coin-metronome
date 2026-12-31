@@ -1,7 +1,7 @@
 /* node --test tests/analysis-changes.test.cjs   Counterexamples from the first review of PR #5, with change points. */
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict'),path=require('node:path');
-const {build,P,random,changes}=require('./rhythm-synth.cjs'),{analyzeTrack,estimate}=require(process.env.ANALYSIS?path.resolve(process.env.ANALYSIS):'../analysis-v2.js');
+const {build,P,random,changes,returns}=require('./rhythm-synth.cjs'),{analyzeTrack,estimate}=require(process.env.ANALYSIS?path.resolve(process.env.ANALYSIS):'../analysis-v2.js');
 const run=async parts=>{const c=build(parts);return {c,r:await analyzeTrack(c.samples,c.sr)}};
 const check=(name,parts,slack=.1)=>test(name,async()=>{const {c,r}=await run(parts),say=JSON.stringify(r.sections.map(s=>[s.start,s.bpm,s.meter]));
   assert.equal(r.sections.length,parts.length,say);r.sections.forEach((s,i)=>{const t=c.truth[i];assert.ok(Math.abs(s.bpm/t.bpm-1)<.01,say);assert.equal(s.meter,t.meter,say);if(i)assert.ok(Math.abs(s.start-t.start)<=slack,say)})});
@@ -58,3 +58,11 @@ for(const bpm of [130,140,160,180])for(const [a,b] of [['4/4','12/8'],['12/8','4
   assert.equal(s.length,3,say);assert.deepEqual([s[0].meter,s[2].meter],[a,a],say);assert.ok(s.every(x=>Math.abs(x.bpm/bpm-1)<.01),say);for(const i of [1,2])assert.ok(Math.abs(s[i].start-c.truth[i].start)<.1,say)});
 for(const [name,x] of [['random 5090',random(5090)],['changes 7142',changes(7142)]])test('noise at high speed is not a change of meter: '+name,async()=>assert.equal((await analyzeTrack(x.samples,x.sr)).sections.length,x.truth.length));
 test('live window at 96 with soft eighths offers no other speed',()=>{const c=build([P(96,'4/4',4,6,{sub:1})]);assert.equal(estimate(c.samples,c.sr).alt,undefined)});
+/* Third review: the middle of each part was right while whole stretches of it were not. Looked at every half second. */
+for(const [name,make,seed] of [['4/4 > 6/8 at 90',changes,7004],['4/4 > 6/8 at 91, change 6.6 s early',changes,7098],['4/4 > 6/8 at 76, no change found',changes,7116],['4/4 > 6/8 at 103',changes,12041],['9/8 > 4/4 at 79, last seconds doubled',changes,7058],['9/8 > 4/4 at 74, last seconds doubled',changes,12142],['3/4 > 9/8 at 79',changes,12000],
+  ['6/8 75 > 150 > 75, never came back',returns,9059],['12/8 170 > 85, 4/4 in between',returns,9010],['12/8 85 > 170, 4/4 in between',returns,9019],['9/8 70 > 140 > 70, 105 in between',returns,9027],['3/4 > 9/8 > 3/4, all read as 9/8',returns,9067]])
+  test('all the way through: '+name,async()=>{const c=make(seed),r=await analyzeTrack(c.samples,c.sr),say=JSON.stringify(r.sections.map(s=>[s.start,s.bpm,s.meter,s.confidence,s.meterConfidence]));
+    assert.equal(r.sections.length,c.truth.length,say);c.truth.forEach((t,i)=>{if(i)assert.ok(Math.abs(r.sections[i].start-t.start)<.1,'boundary '+t.start+' '+say);
+      for(let at=t.start+.2;at<t.end-.2;at+=.5){const s=r.sections.find(x=>at>=x.start&&at<x.end);assert.ok(Math.abs(s.bpm/t.bpm-1)<.02&&s.meter===t.meter,at+' s: '+say)}})});
+test('two bars of another meter: shown as a section whose meter needs a check',async()=>{for(const [bpm,...m] of [[90,'4/4',4,'12/8',4],[140,'4/4',4,'12/8',4],[130,'12/8',4,'4/4',4]]){const c=build([P(bpm,m[0],m[1],10),P(bpm,m[2],m[3],2),P(bpm,m[0],m[1],10)]),r=await analyzeTrack(c.samples,c.sr);
+  assert.deepEqual(r.sections.map(s=>!!s.guess),[false,true,false],JSON.stringify(r.sections))}});

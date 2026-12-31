@@ -56,9 +56,8 @@
         let avg=0;
         for(let i=0;i<F;i++){pref[i+1]=pref[i]+flux[i];avg+=flux[i]}
         avg/=Math.max(1,F);
-        for(let i=0;i<F;i++){const l=Math.max(0,i-Math.round(fps*.25)),r=Math.min(F,i+Math.round(fps*.25)+1),baseline=(pref[r]-pref[l])/(r-l);
-          novelty[i]=Math.max(0,flux[i]-.58*baseline);aNovel[i]=Math.max(0,accent[i]-.40*baseline);
-        }
+        const baseline=i=>{const l=Math.max(0,i-Math.round(fps*.25)),r=Math.min(F,i+Math.round(fps*.25)+1);return (pref[r]-pref[l])/(r-l)};
+        for(let i=0;i<F;i++){const b=baseline(i);novelty[i]=Math.max(0,flux[i]-.58*b);aNovel[i]=Math.max(0,accent[i]-.40*b)}
         const r=Math.max(1,Math.round(fps*.032));
         for(let i=0;i<F;i++){
           const v=novelty[i];if(v<Math.max(.015,avg*.13))continue;
@@ -67,7 +66,7 @@
           let lo=0,loud=0;for(let j=Math.max(0,i-2);j<=Math.min(F-1,i+3);j++){lo=Math.max(lo,low[j]);loud=Math.max(loud,rms[j])}
           // place the peak between the 10 ms frames; the constant removes the detector's own lead
           const l=novelty[i-1]||0,n=novelty[i+1]||0,bend=l-2*v+n,shift=bend<0?clamp(.5*(l-n)/bend,-.5,.5):0;
-          const p={t:Math.max(0,(i+shift)/fps+LEAD),amp:Math.max(.001,aNovel[i]),strength:v,rms:rms[i],low:lo,loud};
+          const p={t:Math.max(0,(i+shift)/fps+LEAD),amp:Math.max(.001,aNovel[i]),strength:v,rms:rms[i],low:lo,loud,rise:flux[i]/(baseline(i)||1e-9)};
           // Avoid duplicate spectral transients within one acoustic attack.
           const lastp=peaks[peaks.length-1];if(lastp&&p.t-lastp.t<.065){if(p.strength>lastp.strength)peaks[peaks.length-1]=p}else peaks.push(p);
         }
@@ -89,14 +88,13 @@
         const s=Array.from(rms.subarray(a+Math.round(fps*.3),b-5)).sort((x,y)=>x-y);if(s[Math.floor((s.length-1)*.995)]<s[Math.floor(s.length*.2)]*1.35)out.push([a/fps,b/fps])}}
     return out.sort((x,y)=>x[0]-y[0]);
   }
+  const firstFrom=(p,t)=>{let lo=0,hi=p.length;while(lo<hi){const m=(lo+hi)>>1;if(p[m].t<t)lo=m+1;else hi=m}return lo};
   function peaksIn(features,start,end){
-    const p=features.peaks;let lo=0,hi=p.length;while(lo<hi){const m=(lo+hi)>>1;if(p[m].t<start)lo=m+1;else hi=m}
-    const first=lo;while(lo<p.length&&p[lo].t<end)lo++;return p.slice(first,lo);
+    const p=features.peaks,first=firstFrom(p,start);let lo=first;while(lo<p.length&&p[lo].t<end)lo++;return p.slice(first,lo);
   }
   function nearPeak(peaks,t,tol){
-    let lo=0,hi=peaks.length;while(lo<hi){const m=(lo+hi)>>1;if(peaks[m].t<t-tol)lo=m+1;else hi=m}
     let best=null,bv=-1;
-    for(let j=lo;j<peaks.length&&peaks[j].t<=t+tol;j++){const p=peaks[j],dist=Math.abs(p.t-t),v=p.w*(1-.62*dist/tol);if(v>bv){bv=v;best=p}}
+    for(let j=firstFrom(peaks,t-tol);j<peaks.length&&peaks[j].t<=t+tol;j++){const p=peaks[j],dist=Math.abs(p.t-t),v=p.w*(1-.62*dist/tol);if(v>bv){bv=v;best=p}}
     return best;
   }
   function buildGrid(p,start,end,period,phase){
@@ -180,6 +178,13 @@
      felt beats again: 12/8 against 6/8 is a question about four beats, not twelve. */
   function readMeter(times,peaks,cy,bpm){
     const tri=tripletShare(times,peaks);
+    // Counted twice too fast: every other beat is empty (or the bar has eight of them) and the remaining
+    // ones each hold a triplet
+    if([2,4,8].includes(cy.k)&&tri<.3){
+      let on=0,off=0;cy.weight.forEach((w,j)=>{if(mod(j-cy.phase,2))off+=w;else on+=w});
+      const odd=cy.phase%2,felt=times.filter((_,i)=>i%2===odd),t=felt.length>=6&&(cy.k===8||off<on*.2)?tripletShare(felt,peaks):0;
+      if(t>.5){const c=bestCycle(beatTable(felt,peaks,120/bpm),0,felt.length,[2,3,4],COMPOUND),m=notate(c,bpm/2,t);return {...m,group:2,phase:odd+m.phase*2}}
+    }
     // six, eight, nine or twelve beats that each hold a triplet are several bars of a compound meter
     const first=notate(tri>.3&&cy.k>4?{...cy,k:0}:cy,bpm,tri);
     if(first.group<2&&first.unit==='dq'){const c=bestCycle(beatTable(times,peaks,60/bpm),0,times.length,[2,3,4],COMPOUND);return c.k?notate(c,bpm,tripletShare(times,peaks)):first}
@@ -210,6 +215,20 @@
     const on=[],off=[],hit=[],mid=[];let c=0;
     for(let i=0;i<grid.length-1;i++){const t=grid[i].t,dt=grid[i+1].t-t;const o=nearPeak(p,t,.06);on.push(o?.loud||0);hit.push(o?.strength||0);const m=nearPeak(p,t+dt/2,Math.min(.05,dt*.1));c++;if(m)off.push(m.loud),mid.push(m.strength)}
     on.sort((a,b)=>a-b);return {onLoud:on[Math.floor(on.length*.25)]||0,offLoud:med(off),edge:med(mid)/(hit.sort((a,b)=>a-b)[Math.floor(hit.length*.25)]||1),offRate:c?off.length/c:0};
+  }
+  /* Is there a beat at all? Hiss, hum and a murmuring crowd are full of tiny peaks, and some grid always fits
+     them a little. Real beats stand out: attacks well above what surrounds them, or, when the music is
+     nearly drowned, at least much more going on at the beats than at the other places between them. */
+  function beatless(p,beats,period,duration){
+    const own=p.filter(q=>q.t>.1),rises=own.map(q=>q.rise).sort((x,y)=>y-x);if((rises[3]||0)>=3)return false;
+    // a short stretch fits some grid by chance more easily
+    return standOut(own,beats,period)<2.5+.25*Math.max(0,12-duration);
+  }
+  /* How much more there is at the beats than at the quieter places between them. About 1 for noise. */
+  function standOut(own,beats,period){
+    const at=t=>{let v=1;for(let j=firstFrom(own,t-.035);j<own.length&&own[j].t<=t+.035;j++)v=Math.max(v,own[j].rise);return Math.min(3,v-1)};
+    const level=k=>mean(beats.map(t=>at(t+k*period/12))),rest=[];for(let k=1;k<12;k++)rest.push(level(k));rest.sort((x,y)=>x-y);
+    return level(0)/(mean(rest.slice(2,5))+.1);
   }
   function estimateWindow(features,start=0,end=features.duration){
     const duration=end-start,raw=peaksIn(features,start,end);
@@ -263,6 +282,7 @@
     let mt=read,beatsAt=g;
     if(isHemiola(g.map(b=>b.t),p,read)){const q=period*1.5,grid=buildGrid(p,start,end,q,g[read.phase].t),m=meterOf(grid,p,q);if(m.unit==='dq'){mt=m;beatsAt=grid;period=q}}
     if(confidence<.18)return empty(duration);
+    if(beatless(p,beatsAt.map(b=>b.t),period,duration))return {...empty(duration),beatless:true};
     const anchor=beatsAt[Math.min(mt.phase,beatsAt.length-1)]?.t??beatsAt[0]?.t??start;
     // attacks per second, ignoring the small peaks that hiss and room noise add
     const loudest=raw.map(q=>q.strength).sort((x,y)=>x-y)[Math.floor(raw.length*.9)]||0;
@@ -285,6 +305,7 @@
      windows that differ only by such a ratio while the number of attacks stays the
      same are one tempo; the level most windows agree on wins. */
   const LEVELS=[1,2,.5,3,1/3],CROSS=[1.5,2/3];
+  const compound=w=>w.unit==='dq'&&w.meterConfidence>.2&&(w.edge<.25||w.offRate<.5);
   function unifyLevels(good,features){
     for(const w of good)w.raw=w.bpm;
     const flush=group=>{const vote=new Map();for(const g of group){const k=g.level.toFixed(3);vote.set(k,(vote.get(k)||0)+g.w.confidence*Math.exp(-.5*(Math.log2(g.w.bpm/106)/1.6)**2))}
@@ -297,6 +318,10 @@
         // lasts brings about as many more (or fewer) attacks as beats
         const attacks=Math.log(med(run.map(g=>g.w.density))/usual),beats=Math.log(1/q);
         if(run.length>=3&&attacks/beats>.55)continue;
+        // Twice as fast or half as fast, and the slower reading has triplets in its beats with nothing halfway:
+        // the faster one would put a beat into those empty places, so both speeds are real
+        const slow=q>1.9&&q<2.1?run.map(g=>g.w):q>.48&&q<.52?good.filter(w=>Math.abs(w.raw/speed-1)<.03):[];
+        if(run.length>=3&&slow.filter(compound).length>slow.length/2)continue;
         for(const g of run){const v=g.w.bpm*q;if(v>=20&&v<=300)g.w.bpm=bpmRound(v)}}};
     // 3:2 misreadings only count as such when the old tempo comes straight back:
     // 80 to 120 BPM is also a perfectly ordinary tempo change
@@ -306,8 +331,9 @@
     }
     let group=[];
     for(const w of good){const prev=group.at(-1);
-      if(prev){const same=w.density/med(group.map(g=>g.w.density)),ratio=w.bpm/prev.w.bpm;
-        const step=LEVELS.find(l=>Math.abs(ratio/l-1)<(l===1?.056:.03)&&(l===1?same>.65&&same<1.5:same>.8&&same<1.25));
+      if(prev){const as=list=>w.density/med(list.map(g=>g.w.density)),same=as(group),near=as(group.slice(-3)),ratio=w.bpm/prev.w.bpm;
+        // twice the speed out of nowhere: compare with the music just before, triplets may have ended since
+        const step=LEVELS.find(l=>Math.abs(ratio/l-1)<(l===1?.056:.03)&&(l===1?same>.65&&same<1.5:near>.8&&near<1.25));
         if(step){group.push({w,level:prev.level*step});continue}
         flush(group)}
       group=[{w,level:1}]}
@@ -319,7 +345,8 @@
       if(part.length<4||part[0].bpm>150)continue;
       let few=Infinity;for(let a=1;a<part.length;a++)few=Math.min(few,Math.max(part[a-1].density,part[a].density));
       const beat=med(part.filter(w=>w.density<few*1.25).map(w=>w.onLoud));
-      const fast=part.map(w=>w.density>few*1.55&&(w.raw/w.bpm>1.5?w.onLoud>=beat*.75:w.offRate>.8&&w.offLoud>=beat*.75));
+      // (a beat that now holds a triplet is busier as well, but no faster)
+      const fast=part.map(w=>w.density>few*1.55&&!(compound(w)&&w.raw/w.bpm<1.5)&&(w.raw/w.bpm>1.5?w.onLoud>=beat*.75:w.offRate>.8&&w.offLoud>=beat*.75));
       for(let a=0;a<part.length;){if(!fast[a]){a++;continue}let b=a;while(b<part.length&&fast[b])b++;
         const run=part.slice(a,b);a=b;if(run.length<2)continue;
         // A chorus strumming loud eighths is just as busy. Only a bar that is itself twice
@@ -374,12 +401,19 @@
     }
     sections.push(finish(current,duration));
     // a sliver between two tempos is just the transition itself
-    for(let i=1;i<sections.length-1;i++){const s=sections[i];if(s.end-s.start<4.5&&s.samples.length<2){const m=(s.start+s.end)/2;sections[i-1].end=m;sections[i+1].start=m;sections.splice(i--,1)}}
-    for(let i=1;i<sections.length;i++){const a=sections[i-1],b=sections[i];
-      if(Math.abs(a.bpm/b.bpm-1)<.02)continue;
+    // (also when it was read in two ways, one after the other, or twice but less surely than its neighbours)
+    const sliver=i=>{const s=sections[i];return i>0&&i<sections.length-1&&s.end-s.start<4.5&&(s.samples.length<2||s.confidence<Math.min(sections[i-1].confidence,sections[i+1].confidence)-.05)};
+    const clean=after=>{for(let i=sections.length-2;i>0;i--){if(!sliver(i))continue;let a=i;while(sliver(a-1))a--;
+      const m=(sections[a].start+sections[i].end)/2;sections[a-1].end=m;sections[i+1].start=m;sections.splice(a,i-a+1);i=a;after?.(a)}};
+    const refine=i=>{const a=sections[i-1],b=sections[i];
+      if(Math.abs(a.bpm/b.bpm-1)<.02)return;
       const g=b.start,at=refineBoundary(features,a,b,g,Math.max(a.start+3,g-6.5),Math.min(b.end-3,g+6.5));
       if(at>a.start+2&&at<b.end-2)a.end=b.start=at;
-    }
+    };
+    clean();
+    for(let i=1;i<sections.length;i++)refine(i);
+    // with exact boundaries, a transition may turn out to be that short
+    clean(refine);
     return sections;
   }
   /* Best starting phase for a section's pulse, from its first seconds of attacks. */
@@ -418,7 +452,11 @@
     };
     // subdivision first: straight eighths turning into triplets is a change of notation
     // even when the beats themselves keep the same accents
-    const kind=times.map((t,i)=>{if(i+1>=n)return 0;const dt=times[i+1]-t;if(dt<.24||dt>3)return 0;const tol=Math.min(.055,dt*.1),own=nearPeak(ranked,t,.07)?.w||0;
+    // third: how loud the softer of the two triplet sounds is, next to its beat
+    const third=times.map((t,i)=>{if(i+1>=n)return 0;const dt=times[i+1]-t,tol=Math.min(.055,dt*.1),own=nearPeak(ranked,t,.07)?.w;return own?Math.min(nearPeak(ranked,t+dt/3,tol)?.w||0,nearPeak(ranked,t+2*dt/3,tol)?.w||0)/own:0});
+    // hiss finds faint thirds as well; next to the triplets that this piece really plays they do not count
+    const played=third.filter(x=>x>.045).sort((x,y)=>x-y),faint=(played[Math.floor(played.length*.8)]||0)*.3;
+    const kind=times.map((t,i)=>{if(i+1>=n||third[i]<faint)return 0;const dt=times[i+1]-t;if(dt<.24||dt>3)return 0;const tol=Math.min(.055,dt*.1),own=nearPeak(ranked,t,.07)?.w||0;
       return nearPeak(ranked,t+dt/3,tol)?.w>own*.045&&nearPeak(ranked,t+2*dt/3,tol)?.w>own*.045&&!(nearPeak(ranked,t+dt/2,tol*.7)?.w>own*.2)?1:0});
     // Best path between "straight" and "triplet" beats: any number of changes, there and back
     // included. A change costs as much as about three beats of contrary evidence.
@@ -428,8 +466,7 @@
     for(let i=n-1,k=cost[1]<cost[0]?1:0;i>0;i--){const p=from[i][k];if(p!==k)edges.splice(1,0,i);k=p}
     edges.push(n);
     // keep a change only between stretches of 10 beats and more that clearly differ, or 6 that leave no doubt:
-    // played triplets are clearly heard on one side and missing on the other. Noise finds thirds too, but faint ones.
-    const third=times.map((t,i)=>{if(i+1>=n)return 0;const dt=times[i+1]-t,tol=Math.min(.055,dt*.1),own=nearPeak(ranked,t,.07)?.w;return own?Math.min(nearPeak(ranked,t+dt/3,tol)?.w||0,nearPeak(ranked,t+2*dt/3,tol)?.w||0)/own:0});
+    // played triplets are clearly heard on one side and missing on the other.
     const heard=e=>med(third.slice(edges[e],edges[e+1])),plain=e=>{const a=heard(e-1),b=heard(e);return Math.max(a,b)>.18&&Math.min(a,b)<Math.max(a,b)*.35};
     const share=e=>(sum[edges[e+1]]-sum[edges[e]])/(edges[e+1]-edges[e]);
     for(let again=true;again;){again=false;let worst=0,at=-1;
@@ -439,7 +476,7 @@
     const out=[];
     for(const c of cuts){const m=readMeter(times.slice(c.a,c.b),peaks,c.cy,s.bpm),down=Math.min(c.b-1,c.a+m.phase);
       const last=out.at(-1);
-      if(last&&last.meter===m.meter&&last.unit===m.unit){last.to=c.b;continue}
+      if(last&&last.meter===m.meter&&last.unit===m.unit&&last.group===m.group){last.to=c.b;continue}
       out.push({from:c.a,to:c.b,down,...m})}
     if(out.length)out.at(-1).to=times.length;
     for(const o of out)if(o.group===1&&o.meterConfidence>.5&&slips(tab,o)){o.meterConfidence=.5;o.guess=true}
@@ -506,6 +543,8 @@
         const moved=Math.abs(d)>=.12&&Math.min(b.end-b.start,a.end-a.start)>=bar*1.5||a.guess||b.guess;
         const la=a.end-a.start,lb=b.end-b.start;if(b.meterConfidence>a.meterConfidence)a.anchor=b.anchor;
         for(const k of ['bpm','confidence','meterConfidence'])a[k]=round((a[k]*la+b[k]*lb)/(la+lb));a.bpm=bpmRound(a.bpm);a.end=b.end;if(moved){a.guess=true;a.meterConfidence=Math.min(a.meterConfidence,.5)}sections.splice(i--,1)}}
+    // two bars or so between others show that something changes, hardly to what
+    if(sections.length>1)for(const s of sections)if(s.bpm&&(s.end-s.start)*s.bpm/60<10)s.guess=true;
     return {sections,beats:[...new Set(beats)].sort((a,b)=>a-b)};
   }
   function trackBeats(features,sections,windows){
@@ -531,6 +570,23 @@
     }
     return out;
   }
+  /* Windows in which nothing but noise was heard. The music next to it ends with its last clear attack and
+     starts again with the first one. */
+  function withoutNoise(f,windows,from,to){
+    const out=[],clear=(a,b)=>peaksIn(f,a,b).filter(q=>q.rise>=3);let at=from;
+    for(let i=0;i<windows.length;i++){if(!windows[i].beatless)continue;
+      let j=i;while(windows[j+1]?.beatless)j++;
+      const before=windows[i-1],after=windows[j+1],mid=(a,b)=>(a.center+b.center)/2;
+      const a=before?(clear(before.start,windows[i].center).at(-1)?.t??mid(before,windows[i]))+(before.bpm?Math.min(1.5,48/before.bpm):0):from;
+      const b=after?clear(windows[j].center,after.end)[0]?.t-.02||mid(windows[j],after):to;i=j;
+      if(b-a<4&&(before||after))continue;
+      // very slow beats under loud hiss are too few for one window: do those next to it simply go on here?
+      const goesOn=(w,x,y)=>{const step=60/w.bpm,own=[];for(let k=Math.ceil((x-w.anchor)/step);w.anchor+k*step<y;k++)own.push(w.anchor+k*step);return own.length>2&&standOut(peaksIn(f,x-1,y+1),own,step)>1.8};
+      if(before?.bpm&&goesOn(before,a,Math.min(b,a+10))||after?.bpm&&goesOn(after,Math.max(a,b-10),b))continue;
+      if(a>at+.05)out.push([at,a]);out.push([a,b,'silent']);at=b}
+    if(!out.length)return null;
+    if(to>at+.05)out.push([at,to]);return out;
+  }
   async function analyzeCore(samples,sr,{onProgress,signal}={}){
     if(!samples?.length||!sr)throw Error('沒有音訊可分析');
     const scan=makeScanner(samples,sr);
@@ -540,13 +596,14 @@
     }
     if(signal?.aborted)throw abort();
     const f=scan.finish(),duration=f.duration;
-    if(f.quiet||f.peaks.length<4){onProgress?.(1);return {...empty(duration),sections:[normalizeSection({...empty(duration),start:0},duration)]}};
+    if(f.quiet||f.peaks.length<4){onProgress?.(1);return {...empty(duration),sections:[normalizeSection({...empty(duration),start:0,silent:true},duration)]}};
     // music on either side of a long pause is analysed on its own: the beat may well
     // come back at another place, and the pause itself is no evidence of anything
     const spans=[];let at=0;for(const [a,b] of f.silences){if(a>at+.05)spans.push([at,a]);spans.push([a,b,'silent']);at=b}if(duration>at+.05||!spans.length)spans.push([at,duration]);
     if(!spans.some(([a,b,quiet])=>!quiet&&b-a>=3))spans.splice(0,spans.length,[0,duration]);
-    const sections=[],beats=[];
-    for(const [from,to,quiet] of spans){
+    const sections=[],beats=[];let told=.68;
+    while(spans.length){
+      const [from,to,quiet]=spans.shift();
       if(quiet||to-from<3){
         // silence observes nothing. A few beats between two pauses are heard, but too few to judge.
         const heard=!quiet&&peaksIn(f,from,to).length>0;
@@ -562,9 +619,12 @@
         if(signal?.aborted)throw abort();
         const c=centers[i],a=Math.max(from,c-win/2),b=Math.min(to,c+win/2);
         windows.push({...estimateWindow(f,a,b),center:c,start:a,end:b});
-        onProgress?.(.68+.28*(from+(to-from)*(i+1)/centers.length)/duration);
+        onProgress?.(told=Math.max(told,.68+.28*(from+(to-from)*(i+1)/centers.length)/duration));
         if(i%3===0)await pause();
       }
+      // noise without a beat, in between or on its own, is a pause as well: cut it out and look at the rest again
+      const rest=withoutNoise(f,windows,from,to);
+      if(rest){spans.unshift(...rest);continue}
       const part=buildSections(windows,f,to,from);
       if(!part.sections.length)sections.push({start:round(from),end:round(to),borrow:true,heard:true});
       sections.push(...part.sections);beats.push(...part.beats);
