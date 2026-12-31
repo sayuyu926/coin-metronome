@@ -57,8 +57,9 @@ function director({random=Math.random,levels=LEVELS,clock=Date.now}={}){
      so that another level only moves it · first: none yet in this practice */
   let prev=null,bars=null,played=0,lastKind='',first=true,luck=null,rested=null;
   const end=()=>{if(d.egg){d.egg=null;played=0;luck=null}},over=()=>d.egg.at+(d.egg.start+d.egg.cells-d.egg.from)*d.egg.len,sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level]&&KINDS[d.egg.kind](scene);
-  // the count goes on, also with another tempo; what is shown then simply moves at the new one
-  const same=(b,p)=>{const k=b.n-p.n;return k>=1&&b.key===p.key&&b.cells===p.cells&&(p.cell+k)%p.cells===b.cell&&Math.abs(b.t-p.t-k*p.len)<=Math.max(.06,p.len*.3)?k:0};
+  // the count goes on, also with another tempo; what is shown then simply moves at the new one. A tempo set by hand
+  // changes the rest of the box that is sounding, so that box is as long as an old one, a new one, or something between
+  const same=(b,p)=>{const k=b.n-p.n,gap=b.t-p.t,off=Math.max(.06,p.len*.3);return k>=1&&b.key===p.key&&b.cells===p.cells&&(p.cell+k)%p.cells===b.cell&&gap>=k*Math.min(p.len,k>1?p.len:b.len)-off&&gap<=k*Math.max(p.len,k>1?p.len:b.len)+off?k:0};
   /* pause, seek, clock jump: whatever is shown ends and one whole bar must be heard before the next;
      the time played since the last surprise is kept. now: a surprise that began less than a second ago was only
      started because the jump was not known yet; it does not count */
@@ -72,11 +73,11 @@ function director({random=Math.random,levels=LEVELS,clock=Date.now}={}){
     if(!prev&&rested!=null){if(clock()-rested>=REST){first=true;played=0;luck=null}rested=null}
     const k=prev?same(b,prev):0,on=!!levels[level]&&!b.scene.calm;
     if(!k)sync();else if(on)played+=b.t-prev.t;
-    const crossed=k?Math.floor((prev.cell+k)/b.cells):0,prevT=prev?.t??b.t;prev=b;
+    const crossed=k?Math.floor((prev.cell+k)/b.cells):0,prevT=prev?.t??b.t,part=prev?Math.min(1,(b.t-prev.t)/prev.len/(k||1))*(k||1):1;prev=b;
     if(d.egg&&!fits(b.scene))end();
     // it may have ended within this box: the count to the next one starts there
     else if(d.egg&&b.n>=d.egg.start+d.egg.cells-1e-6){const rest=Math.min(b.t-prevT,Math.max(0,b.t-over()));end();if(on)played=rest}
-    else if(d.egg&&Math.abs(b.len/d.egg.len-1)>1e-3){const e=d.egg,done=b.n-e.start;e.p0=e.p0+(1-e.p0)*(b.n-e.from)/(e.start+e.cells-e.from);e.cells=replan(b,b.t-e.t,done,e.cells);e.from=b.n;e.at=b.t;e.len=b.len}
+    else if(d.egg&&Math.abs(b.len/d.egg.len-1)>1e-3){const e=d.egg,done=b.n-e.start;e.p0=e.p0+(1-e.p0)*(b.n-k+part-e.from)/(e.start+e.cells-e.from);e.cells=replan(b,b.t-e.t,done,e.cells);e.from=b.n;e.at=b.t;e.len=b.len}
     if(bars!=null)bars+=crossed;
     if(b.cell!==0)return null;
     if(bars==null){bars=0;return null}

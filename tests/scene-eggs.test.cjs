@@ -66,6 +66,17 @@ test('another tempo in the middle: still two to six seconds, still ending with a
     const sec=end-t0;all++;assert.ok(sec>=1.9||sec>=after*60/from/per-.01,[m,from,to,after,sec].join());assert.ok(sec<=6.05*1.03,[m,from,to,after,sec].join());if((n-e.start)%cells===0)bars++}
   assert.ok(bars>all/3,bars+' of '+all)});
 test('the case from the review: 120 BPM, at once 60',()=>{const d=director({random:()=>0}),p=player(d);while(!d.egg)p.play(.25);const e=d.egg,t=e.t;p.bpm=60;p.play(.25);assert.equal(d.egg,e);const end=e.at+(e.start+e.cells-e.from)*e.len-t;assert.ok(end>=2&&end<=6,end);assert.equal(e.cells%4,0,'with a whole bar')});
+test('a tempo set by hand in the middle of a box: the surprise goes on from where it is and still lasts two to six seconds',()=>{
+  let all=0;for(const from of [30,60,120,200,300])for(const to of [20,30,60,97,200,300])for(const after of [1,2,3,5])for(const part of [.05,.5,.95])if(from!==to&&after*60/from<5){
+    const d=director({random:()=>0}),b=(t,n,bpm)=>d.beat({t,n,cell:n%4,cells:4,len:60/bpm,per:1,bpm,key:'4/4',free:false,scene:SCENE});let t=0,n=0;while(true){b(t,n,from);if(d.egg)break;t+=60/from;n++}
+    // the page keeps the part of the box that has sounded and plays the rest of it at the new speed
+    const e=d.egg,t0=t;for(let i=1;i<after;i++){t+=60/from;n++;b(t,n,from)}if(n+1>=e.start+e.cells)continue;const gap=part*60/from+(1-part)*60/to,p=d.now(n,Math.min(1,gap/(60/from)),1);
+    t+=gap;n++;b(t,n,to);const say=[from,to,after,part].join();all++;assert.equal(d.egg,e,say);assert.ok(Math.abs(d.now(n,0,1).p-p.p)<.01,'no jump '+say);
+    const end=t+(e.start+e.cells-n)*60/to-t0;assert.ok(end>=1.99&&end<=6.01,say+' '+end);assert.ok(d.now(n,.99*(e.start+e.cells-n),1).p>.98,'plays to its end');
+    if(60/to<=t0+6-t)assert.ok(Number.isInteger(e.cells),'on a beat '+say)}
+  assert.ok(all>150,all);
+  // another meter, a gap, or a place elsewhere in the bar is still a cut
+  for(const [key,gap,skip] of [['3/4',0,0],['4/4',2,0],['4/4',0,1]]){const d=director({random:()=>0});let t=0,n=0;while(true){d.beat({t,n,cell:n%4,cells:4,len:.5,per:1,bpm:120,key:'4/4',free:false,scene:SCENE});if(d.egg)break;t+=.5;n++}d.beat({t:t+.5+gap,n:n+1,cell:(n+1+skip)%4,cells:4,len:1,per:1,bpm:60,key,free:false,scene:SCENE});assert.equal(d.egg,null)}});
 test('a whole note as one box at 20 BPM: the surprise ends inside the box, and the next one is due from there',()=>{
   for(const [per,len] of [[.25,12],[.125,24]]){const c=span({cells:4,len,per});assert.ok(c*len>=2&&c*len<=6,len+': '+c*len);assert.ok(Math.abs(c/per-Math.round(c/per))<1e-9,'whole beats');
     const d=director({random:()=>0});d.level='low';d.log=[];let t=0;for(let n=0;n<40;n++){d.beat({t,n,cell:n%4,cells:4,len,per,bpm:20,key:'x',free:false,scene:SCENE});if(d.egg&&d.egg.start===n){assert.ok(d.now(n,.01,per));assert.equal(d.now(n,6.1/len,per),null)}t+=len}
