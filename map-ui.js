@@ -25,7 +25,8 @@ const fmt=(n,frac=false)=>{
 };
 const round=v=>Math.round(v*100)/100;
 const clone=o=>o==null?null:JSON.parse(JSON.stringify(o));
-const tr=s=>global.I18n?.t(s)??s,ownName=s=>global.I18n?.name(s||'')??(s||'');
+const tr=s=>global.I18n?.t(s)??s,
+ fillName=(i,s)=>global.I18n?.fill?global.I18n.fill(i,s):i.value=s||'',typedName=i=>global.I18n?.typed?global.I18n.typed(i):i.value.trim();
 const text=(tag,s,klass)=>{const x=document.createElement(tag);if(klass)x.className=klass;if(s!==undefined)x.textContent=s;return x};
 const el=(tag,attrs={},s)=>{const x=text(tag,s);for(const [k,v]of Object.entries(attrs)){if(v!==undefined&&v!==null)x.setAttribute(k,String(v))}return x};
 const button=(label,klass,fn)=>{const b=text('button',label,klass);b.type='button';if(fn)b.addEventListener('click',fn);return b};
@@ -205,7 +206,7 @@ function mount(options={}){
   if(progress===1)setTimeout(()=>{if(progress===1){progressWrap.hidden=true}},1600);
  }
  function setAnalysisStatus(s,error=false){showStatus(typeof s==='string'?s:s?.message||'',error||!!s?.error)}
- function setContext(c={}){context=contextOf(c,map?.duration);if(!dirty)saveName.value=ownName(context.name);render()}
+ function setContext(c={}){context=contextOf(c,map?.duration);if(!dirty)fillName(saveName,context.name);render()}
  let waiting=null; // newest live map while a field in the list has the focus
  const sameSource=c=>{const n=contextOf(c);return n.id||context.id?n.id===context.id:n.name===context.name};
  const editing=()=>list.contains(document.activeElement)&&/^(INPUT|SELECT)$/.test(document.activeElement.tagName);
@@ -228,7 +229,7 @@ function mount(options={}){
     waiting=null;map=next;if(currentSaveId)dirty=true;page=Math.min(page,Math.max(0,Math.ceil(map.sections.length/PAGE)-1));render();return clone(map);
    }
    waiting=null;map=next;context=contextOf(c,map?.duration);page=0;dirty=false;currentSaveId=null;
-   saveName.value=ownName(context.name);render();
+   fillName(saveName,context.name);render();
    if(opts.notify)notifyChange();
    return clone(map);
   }catch(e){showStatus(e.message,true);return null}
@@ -345,7 +346,7 @@ function mount(options={}){
    row.classList.toggle('rm-active',activeIndex()===i);
    const hdr=text('div',undefined,'rm-seg-head');
    const title=text('div',undefined,'rm-seg-head-label');title.append(text('b',(i+1)+'. '+fmt(s.start,true)+'–'+fmt(s.end,true)));
-   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':s.silent?'聽不到拍點，沿用鄰近速度':'速度信心 '+confidenceText(s.confidence)+(s.alt?'・也可能是 '+s.alt+' BPM':'')+(s.guess?'・拍號待確認':s.meterConfidence!=null&&!s.unheard&&!s.silent?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
+   const quality=text('span',s.manual?'手動修正':s.unheard?'尚未聆聽，暫用鄰近速度':s.silent?(count>1?'聽不到拍點，沿用鄰近速度':'聽不到拍點，沿用原本的速度'):'速度信心 '+confidenceText(s.confidence)+(s.alt?'・也可能是 '+s.alt+' BPM':'')+(s.guess?'・拍號待確認':s.meterConfidence!=null&&!s.unheard&&!s.silent?'・拍號 '+confidenceText(s.meterConfidence):''),'small rm-quality');title.append(quality);
    const go=button('跳至','',()=>seek(s.start));
    const rem=button('合併','',()=>removeSegment(i));rem.disabled=i===0||count===1;rem.title='移除此段，併入前一段';
    hdr.append(title,go,rem);row.append(hdr);
@@ -398,7 +399,7 @@ function mount(options={}){
  }
  saved.addEventListener('change',()=>{load.disabled=delSaved.disabled=!saved.value});
  function writeSaved(arr){try{global.localStorage.setItem(STORE,JSON.stringify(arr));return true}catch(e){showStatus('本機儲存空間不足或不可用，請改用匯出 JSON 備份。',true);return false}}
- function getName(){return (saveName.value.trim()||ownName(context.name||'未命名時間軸')).slice(0,100)}
+ function getName(){return (typedName(saveName)||context.name||'未命名時間軸').slice(0,100)}
  function saveLocal(){
   flush();
   if(!map)return;
@@ -410,14 +411,14 @@ function mount(options={}){
   const item={id,name,updated:Date.now(),map:clone(map),context:clone(context),mode};
   const arr=[item,...savedCache.filter(x=>x.id!==id)];
   if(!writeSaved(arr))return;
-  currentSaveId=id;dirty=false;saveName.value=name;updateSaved(id);render();showStatus('已儲存「'+name+'」。');
+  currentSaveId=id;dirty=false;fillName(saveName,name);updateSaved(id);render();showStatus('已儲存「'+name+'」。');
  }
  function loadLocal(){
   const item=savedCache.find(x=>x.id===saved.value);
   if(!item)return;
   try{
    const newMap=normalizeMap(item.map,item.context);waiting=null;map=newMap;context=contextOf(item.context,map.duration);
-   currentSaveId=item.id;dirty=false;page=0;saveName.value=item.name;render();notifyChange();
+   currentSaveId=item.id;dirty=false;page=0;fillName(saveName,item.name);render();notifyChange();
    if(MODES.includes(item.mode))setMode(item.mode,{notify:true});
    showStatus('已載入「'+item.name+'」。如需跟原音樂同步，請開啟對應的來源。');
   }catch(e){showStatus('此時間軸無法讀取：'+e.message,true)}
@@ -445,12 +446,12 @@ function mount(options={}){
    const data=JSON.parse(await file.text());
    if(data.format!==FORMAT||data.version!==1)throw Error('不是支援的節拍時間軸 JSON 格式。');
    const imported=normalizeMap(data.map,data.context);
-   waiting=null;map=imported;context=contextOf(data.context,map.duration);currentSaveId=null;dirty=true;page=0;saveName.value=typeof data.name==='string'?data.name.slice(0,100):ownName(context.name);
+   waiting=null;map=imported;context=contextOf(data.context,map.duration);currentSaveId=null;dirty=true;page=0;fillName(saveName,typeof data.name==='string'?data.name.slice(0,100):context.name);
    render();notifyChange();if(MODES.includes(data.mode))setMode(data.mode,{notify:true});
    showStatus('已匯入時間軸。請儲存或載入相符的音樂來源。');
   }catch(e){showStatus('匯入失敗：'+(e.message||'格式錯誤'),true)}
  }
- function reset(){map=null;waiting=null;context=contextOf({});position=0;page=0;dirty=false;currentSaveId=null;saveName.value='';setMode('fixed',{notify:false});setProgress(null);render()}
+ function reset(){map=null;waiting=null;context=contextOf({});position=0;page=0;dirty=false;currentSaveId=null;fillName(saveName,'');setMode('fixed',{notify:false});setProgress(null);render()}
  const controller={setMap,getMap:()=>clone(map),getContext:()=>clone(context),setMode,getMode:()=>mode,setPosition,setProgress,setLive,setAnalysisStatus,setContext,reset};
  host._rhythmMapController=controller;
  setMode('fixed',{notify:false});setLive({active:false,starting:false,muted:true,status:''});updateSaved();render();

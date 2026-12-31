@@ -186,7 +186,7 @@ YouTube 播放器載入失敗，請檢查網路或廣告阻擋設定，再試一
 算出來一小節約 {n} 個速度單位，無法匹配拍號。請確認主拍音符與速度後再試。|That gives about {n} beat units per bar, which fits no meter. Check the beat unit and tempo, then try again.|1小節が約{n}単位となり、合う拍子がありません。基準音符とテンポを確認してもう一度お試しください。|Das ergibt etwa {n} Zählzeiten pro Takt und passt zu keiner Taktart. Bitte Zählzeit und Tempo prüfen und erneut versuchen.
 已依目前主拍單位判定為 {m}（每小節 {k} 個{u*}），第一拍也對齊了。|Meter found: {m} ({k} × {u*} per bar). Beat 1 is lined up too.|{m} と判定しました（1小節に{u*}が{k}つ）。1拍目も合わせました。|Erkannt: {m} ({k} × {u*} pro Takt). Die Eins ist ebenfalls ausgerichtet.
 已套用。|Applied.|適用しました。|Übernommen.
-已套用「{n}」。|Applied “{n}”.|「{n}」を適用しました。|„{n}“ übernommen.
+已套用「{n=}」。|Applied “{n=}”.|「{n=}」を適用しました。|„{n=}“ übernommen.
 已套用。拍號聽起來不對時，用「找拍號」再點一次。|Applied. If the meter sounds wrong, use “Find the meter” and tap again.|適用しました。拍子が合わないときは「拍子を調べる」でもう一度タップしてください。|Übernommen. Klingt die Taktart falsch, bitte mit „Taktart finden“ neu tippen.
 已套用。請確認歌名對不對，再播放影片並點 4 下對齊。|Applied. Check the title, then play the video and tap 4 beats.|適用しました。曲名を確認し、動画を再生して4回タップしてください。|Übernommen. Bitte Titel prüfen, dann das Video starten und 4× mittippen.
 已復原。|Undone.|元に戻しました。|Rückgängig gemacht.
@@ -196,7 +196,7 @@ YouTube 播放器載入失敗，請檢查網路或廣告阻擋設定，再試一
 這部影片之前記過，已直接套用。|This video was saved before; its settings are applied.|この動画は保存済みのため、設定をそのまま適用しました。|Dieses Video war gespeichert; die Einstellungen sind übernommen.
 正在上網查這首歌…|Looking this song up online…|この曲をネットで調べています…|Lied wird online gesucht …
 只靠這個連結認不出是哪首歌。請改輸入「歌名＋歌手」再查一次，或直接按「跟著點 4 下」對齊。|The link alone does not identify the song. Type title + artist, or use “Tap 4 beats”.|リンクだけでは曲がわかりません。「曲名＋歌手」で調べるか、「4回タップ」で合わせてください。|Der Link allein verrät das Lied nicht. Bitte „Titel + Interpret“ eingeben oder „4× mittippen“ nutzen.
-認出是「{n}」，但查不到速度、拍號或調性。可以改用音檔或麥克風分析。|This is “{n}”, but no tempo, meter or key was found. Try a file or the microphone.|「{n}」とわかりましたが、テンポ・拍子・調は見つかりません。音声ファイルかマイクで解析できます。|Das ist „{n}“, aber Tempo, Taktart und Tonart waren nicht zu finden. Bitte Datei oder Mikrofon nutzen.
+認出是「{n=}」，但查不到速度、拍號或調性。可以改用音檔或麥克風分析。|This is “{n=}”, but no tempo, meter or key was found. Try a file or the microphone.|「{n=}」とわかりましたが、テンポ・拍子・調は見つかりません。音声ファイルかマイクで解析できます。|Das ist „{n=}“, aber Tempo, Taktart und Tonart waren nicht zu finden. Bitte Datei oder Mikrofon nutzen.
 網路資料|From the web|ネットの情報|Aus dem Netz
 沿用原設定|Unchanged|元の設定のまま|Unverändert
 已取消。|Cancelled.|キャンセルしました。|Abgebrochen.
@@ -384,7 +384,7 @@ Deezer 資料|From Deezer|Deezer の情報|Von Deezer
 也可以直接複製上面的連結。|You can also copy the link above.|上のリンクをコピーすることもできます。|Du kannst auch den Link oben kopieren.
 已複製，貼給好友或學生就可以。|Copied. Paste it to friends or students.|コピーしました。友だちや生徒に送ってください。|Kopiert. Jetzt an Freunde oder Schüler schicken.
 請複製上面的連結，貼給好友或學生。|Copy the link above and send it to friends or students.|上のリンクをコピーして、友だちや生徒に送ってください。|Bitte den Link oben kopieren und verschicken.
-已刪除「{n}」。|Deleted “{n}”.|「{n}」を削除しました。|„{n}“ gelöscht.
+已刪除「{n=}」。|Deleted “{n=}”.|「{n=}」を削除しました。|„{n=}“ gelöscht.
 # keys
 未設定|Not set|未設定|Nicht gesetzt
 C 大調|C major|ハ長調|C-Dur
@@ -538,6 +538,10 @@ BPM 必須介於 20–300。|BPM must be between 20 and 300.|BPM は 20〜300 �
 已在 {t-} 新增段落。|Section added at {t-}.|{t-} に区間を追加しました。|Abschnitt bei {t-} eingefügt.
 手動修正|Corrected by you|手動で修正|Von dir korrigiert
 尚未聆聽，暫用鄰近速度|Not heard yet; uses nearby tempo|未聞き取り・近くのテンポを仮使用|Noch nicht gehört; Tempo von nebenan
+聽不到拍點，沿用原本的速度|No beat heard; your tempo is kept|拍が聞こえないため元のテンポのまま|Kein Schlag hörbar; Tempo bleibt
+這個音檔聽不出可靠的拍點。|No reliable beat was heard in this file.|このファイルからは確かな拍を聞き取れませんでした。|In dieser Datei war kein verlässlicher Schlag zu hören.
+聽不出可靠的拍點，已保留原本的速度與拍號。|No reliable beat was heard; your tempo and meter are kept.|確かな拍を聞き取れなかったため、元のテンポと拍子のままです。|Kein verlässlicher Schlag zu hören; Tempo und Taktart bleiben, wie sie waren.
+聽不出可靠的拍點，已保留原本的速度與拍號。可以自己設定，或換一段清楚一點的音樂。|No reliable beat was heard; your tempo and meter are kept. Set them yourself, or try music with a clearer beat.|確かな拍を聞き取れなかったため、元のテンポと拍子のままです。自分で設定するか、拍のはっきりした音楽で試してください。|Kein verlässlicher Schlag zu hören; Tempo und Taktart bleiben. Bitte selbst einstellen oder deutlichere Musik versuchen.
 聽不到拍點，沿用鄰近速度|No beat heard; uses nearby tempo|拍が聞こえず近くのテンポを使用|Kein Schlag hörbar; Tempo von nebenan
 速度信心 {c*}|tempo confidence {c*}|テンポの信頼度：{c*}|Tempo-Sicherheit: {c*}
 拍號待確認|meter unconfirmed|拍子は要確認|Taktart unbestätigt
@@ -555,10 +559,10 @@ BPM 必須介於 20–300。|BPM must be between 20 and 300.|BPM は 20〜300 �
 沒有已儲存的時間軸|No saved timelines|保存済みタイムラインなし|Keine gespeicherten Zeitleisten
 本機儲存空間不足或不可用，請改用匯出 JSON 備份。|Local storage is full or unavailable. Export JSON as a backup.|端末の保存領域が足りないか使えません。JSON の書き出しでバックアップしてください。|Lokaler Speicher voll oder nicht verfügbar. Bitte als JSON exportieren.
 本機最多保留 {n-} 份時間軸。請先匯出備份並手動刪除不需要的記錄。|At most {n-} timelines can be kept here. Export a backup and delete some first.|保存できるタイムラインは{n-}件までです。書き出してから不要なものを削除してください。|Hier passen höchstens {n-} Zeitleisten. Bitte sichern und nicht mehr benötigte löschen.
-已儲存「{n}」。|Saved “{n}”.|「{n}」を保存しました。|„{n}“ gespeichert.
-已載入「{n}」。如需跟原音樂同步，請開啟對應的來源。|Loaded “{n}”. Open its music to sync.|「{n}」を読み込みました。同期するには元の音楽を開いてください。|„{n}“ geladen. Zum Synchronisieren bitte die passende Musik öffnen.
+已儲存「{n=}」。|Saved “{n=}”.|「{n=}」を保存しました。|„{n=}“ gespeichert.
+已載入「{n=}」。如需跟原音樂同步，請開啟對應的來源。|Loaded “{n=}”. Open its music to sync.|「{n=}」を読み込みました。同期するには元の音楽を開いてください。|„{n=}“ geladen. Zum Synchronisieren bitte die passende Musik öffnen.
 此時間軸無法讀取：{x~}|This timeline cannot be read: {x~}|タイムラインを読み込めません：{x~}|Zeitleiste nicht lesbar: {x~}
-刪除已儲存的「{n}」？|Delete the saved “{n}”?|保存した「{n}」を削除しますか？|Gespeicherte „{n}“ löschen?
+刪除已儲存的「{n=}」？|Delete the saved “{n=}”?|保存した「{n=}」を削除しますか？|Gespeicherte „{n=}“ löschen?
 已刪除儲存記錄；目前編輯中的時間軸不受影響。|Saved copy deleted. The timeline you are editing is unchanged.|保存データを削除しました。編集中のタイムラインはそのままです。|Gespeicherte Kopie gelöscht. Die geöffnete Zeitleiste bleibt unverändert.
 已準備時間軸 JSON 下載。|The JSON download is ready.|JSON のダウンロードを準備しました。|JSON-Download ist bereit.
 無法建立下載檔：{x~}|The download could not be created: {x~}|ダウンロードファイルを作成できません：{x~}|Download konnte nicht erstellt werden: {x~}
@@ -614,6 +618,7 @@ BPM 必須介於 20–300。|BPM must be between 20 and 300.|BPM は 20〜300 �
 這一段無法辨識，會繼續聆聽。|This part was not recognized; still listening.|この部分は認識できませんでした。聞き取りを続けます。|Dieser Teil wurde nicht erkannt; es wird weiter zugehört.
 無法建立音訊處理節點。|The audio processor could not be created.|音声処理を作成できません。|Audioverarbeitung konnte nicht erstellt werden.
 請選擇播放 YouTube 的分頁並開啟「分享分頁音訊」。|Choose the YouTube tab and turn on “Share tab audio”.|YouTube を再生しているタブを選び、「タブの音声を共有」をオンにしてください。|Bitte den YouTube-Tab wählen und „Tab-Audio teilen“ einschalten.
+{t*} {n-}%|{t*} {n-}%|{t*} {n-}%|{t*} {n-} %
 請允許使用麥克風。|Please allow the microphone.|マイクの使用を許可してください。|Bitte das Mikrofon erlauben.
 不支援音訊擷取|Audio capture is not supported|音声の取り込みに対応していません|Tonaufnahme wird nicht unterstützt
 此環境沒有 Web Audio。|Web Audio is not available here.|この環境では Web Audio を使えません。|Web Audio ist hier nicht verfügbar.
@@ -621,8 +626,10 @@ BPM 必須介於 20–300。|BPM must be between 20 and 300.|BPM は 20〜300 �
 已啟動即時跟拍，正在分析前 {n-} 秒。|Live following started; analyzing the first {n-} s.|ライブ追従を開始しました。最初の{n-}秒を解析しています。|Live-Mitlaufen gestartet; die ersten {n-} s werden analysiert.
 播放位置已變更，正在重新聆聽節拍。|The position changed; listening for the beat again.|再生位置が変わったため、拍を聞き直しています。|Position geändert; der Schlag wird neu gehört.
 `;
-/* Names the page gives by itself. A song or file name typed by a person is never looked up. */
-const NAMES=['尚未載入樂曲','即時聆聽','變速／換拍示範','剛才聽到的音樂','未命名時間軸','YouTube 影片 {id-}','錄音 {d-}','{b-} BPM 的歌'];
+/* Names the page gives by itself, in exactly the form it writes them. Any other song or file name was typed by
+   a person and is never looked up: „錄音 ABC“ is not one of the page's recordings. */
+const NAMES=['尚未載入樂曲','即時聆聽','變速／換拍示範','剛才聽到的音樂','未命名時間軸',
+  ['YouTube 影片 {id-}',/^YouTube 影片 ([\w-]{11})$/],['錄音 {d-}',/^錄音 (\d{1,2}\/\d{1,2} \d{2}:\d{2})$/],['{b-} BPM 的歌',/^(\d{2,3}) BPM 的歌$/]];
 /* Texts that only the program or a search engine reads. */
 const INTERNAL=['time signature 拍號','key 調性'];
 const rows=RAW.split('\n').filter(l=>l&&l[0]!=='#').map(l=>l.split('|'));

@@ -372,7 +372,7 @@ let Y=null,noEmbed=!/^http/.test(location.protocol)||/claude/.test(location.host
 const rt=()=>Y?Y.rate:1,yLive=()=>!!Y&&Y.state==1&&Y.t0!=null;
 const yNow=()=>(ctx.currentTime-Y.t0)*Y.rate;
 const yClock=()=>{if(!Y||Y.state!=1||!ctx||ctx.state!='running'||!Y.p?.getCurrentTime)return;const v=Y.p.getCurrentTime();if(typeof v!='number'||v===Y.lv)return;Y.lv=v;const o=ctx.currentTime-v/Y.rate;
-  if(Y.t0==null||Math.abs(o-Y.t0)>.35){Y.far=(Y.far||0)+1;if(Y.t0==null||Y.far>1){Y.s=[o];Y.t0=o;Y.far=0;ySync();yStart()}return}
+  if(Y.t0==null||Math.abs(o-Y.t0)>.35){Y.far=(Y.far||0)+1;if(Y.t0==null||Y.far>1){eggs.stop();Y.s=[o];Y.t0=o;Y.far=0;ySync();yStart()}return}
   Y.far=0;Y.s.push(o);if(Y.s.length>40)Y.s.shift();Y.t0+=(Math.min(...Y.s)-Y.t0)*.12};
 const yLen=()=>60/st.bpm/beatLen()/divisions();
 const ySync=()=>{if(Y?.anchor==null||Y.t0==null)return;if(phaseYTimeline())return phaseSync('youtube');fine=Math.ceil(((ctx.currentTime+.03+lag()-Y.t0)*Y.rate-Y.anchor)/yLen());q=q.filter(e=>e.t<=ctx.currentTime);cancelHits()};
@@ -407,7 +407,8 @@ const V={n:0,cell:0,t:0,len:.6},paint=Scene($('scene'));
 /* surprises are chosen from the beats already shown; they only read the clock and never schedule sound */
 const eggs=window.CoinEggs=SceneEggs.director();
 const eggScene=()=>{const s=sun();return{place:st.place,weather:kind(),night:s.hour<s.rise-.2||s.hour>s.set+.2,pet:st.pet,items:st.items,sky:$('scene').height>=500,calm:still.matches}};
-let gaitT='';const frame=ms=>{requestAnimationFrame(frame);const on=playing&&!!ctx;if(on){const now=ctx.currentTime;while(q.length&&q[0].t<=now){const e=q.shift();if(e.mapEvent)phaseApplySettings(e.mapEvent);clearHighlight();shown=e.cell;$('cells').children[shown]?.classList.add('on');if(st.sub===0){const g=$('cells').children[shown]?.dataset.group;for(const b of $('cells').children)if(b.dataset.group===g)b.classList.add('group-active');}V.n=last?V.n+1:0;V.cell=e.cell;V.t=e.t;V.len=e.len;last=e.t;if(e.lv&&st.items=='coin'){st.coins++;$('reset').disabled=false;$('coins').textContent='×'+st.coins}if(!q.length||q[0].t>now)eggs.beat({t:e.t,n:V.n,cell:e.cell,cells:st.lv.length,len:e.len,bpm:st.bpm*rt(),key:[st.meter,st.unit,st.groups.join('+')].join(),free:st.meter==='free',scene:eggScene()})}}
+// reading matches in every frame uses up the browser's own change event, so compare here
+let gaitT='',calmNow=still.matches;const frame=ms=>{requestAnimationFrame(frame);if(still.matches!==calmNow){calmNow=still.matches;drawLook()}const on=playing&&!!ctx;if(on){const now=ctx.currentTime;while(q.length&&q[0].t<=now){const e=q.shift();if(e.mapEvent)phaseApplySettings(e.mapEvent);clearHighlight();shown=e.cell;$('cells').children[shown]?.classList.add('on');if(st.sub===0){const g=$('cells').children[shown]?.dataset.group;for(const b of $('cells').children)if(b.dataset.group===g)b.classList.add('group-active');}V.n=last?V.n+1:0;V.cell=e.cell;V.t=e.t;V.len=e.len;last=e.t;if(e.lv&&st.items=='coin'){st.coins++;$('reset').disabled=false;$('coins').textContent='×'+st.coins}if(!q.length||q[0].t>now)eggs.beat({t:e.t,n:V.n,cell:e.cell,cells:st.lv.length,len:e.len,bpm:st.bpm*rt(),key:[st.meter,st.unit,st.groups.join('+')].join(),free:st.meter==='free',scene:eggScene()})}}
   const b=st.bpm*rt(),go=on&&!!last,g=!go?'休息中':b<70?'散步':b<100?'快走':b<125?'健走':b<160?'小跑':b<190?'快跑':'全力衝刺';if(g!=gaitT)$('gait').textContent=gaitT=g;
   paint({on:go,bpm:b,div:beatLen(),lv:st.lv.map((_,i)=>pulseLevel(i)),denom:meterParts(st.meter)[1],groups:st.groups,cell:V.cell,n:V.n,frac:go?Math.min(1,(ctx.currentTime-V.t)/V.len):0,len:V.len,who:st.who,pet:st.pet,skin:st.skin,focus:st.face=='1'||(st.face=='auto'&&b>=160&&go),sub:st.sub,items:st.items,place:st.place,weather:kind(),...sun(),calm:still.matches,egg:go?eggs.now(V.n,Math.min(1,(ctx.currentTime-V.t)/V.len),beatLen()):null},ms)};requestAnimationFrame(frame);
 
@@ -553,8 +554,8 @@ const hear=async tab=>{if(job)return;if(RhythmLive.active||phaseLiveStarting)pha
     node=ctx.createMediaStreamSource(new MediaStream(s.getAudioTracks()));sp=ctx.createScriptProcessor(N,1,1);sp.onaudioprocess=e=>{if(parts.length>=want)return;parts.push(e.inputBuffer.getChannelData(0).slice());t1=Math.max(t1,e.playbackTime-(parts.length+1)*N/ctx.sampleRate);if(parts.length%12==1)say(`正在聽，請播放影片，還有 ${Math.ceil((want-parts.length)*N/ctx.sampleRate)} 秒`);if(parts.length>=want)end()};
     node.connect(sp);sp.connect(ctx.destination);await done;sp.disconnect();node.disconnect();if(off)return say('已取消。');say('正在找拍子…');busy('mic');
     const start=t1,b=ctx.createBuffer(1,parts.length*N,ctx.sampleRate),d=b.getChannelData(0);parts.forEach((p,i)=>d.set(p,i*N));
-    const oc=new OfflineAudioContext(1,Math.floor(b.duration*11025),11025),o=oc.createBufferSource();o.buffer=b;o.connect(oc.destination);o.start();const r=await crunch((await oc.startRendering()).getChannelData(0),11025);
-    if(r.conf<.12)return say('聽不出明顯的拍子。請把音樂放大聲，或改用「跟著點 4 下」。',1);
+    const oc=new OfflineAudioContext(1,Math.floor(b.duration*11025),11025),o=oc.createBufferSource();o.buffer=b;o.connect(oc.destination);o.start();const heard=(await oc.startRendering()).getChannelData(0),r=await crunch(heard,11025);
+    if(r.conf<.12||!RhythmAnalysis.estimate(heard,11025).bpm)return say('聽不出明顯的拍子。請把音樂放大聲，或改用「跟著點 4 下」。',1);
     if(Y){Y.k=null;Y.b=0}st.bpm=fitBpm(r.bpm);draw();if(Y&&!yLive())return say('影片停住了，請播放影片再試一次。',1);busy(null);s.getTracks().forEach(t=>t.stop());await audio();
     const bar={'9/8':3,'6/8':2,'3/4':3,'4/4':4}[r.meter];let k=r.beats.length-1;while(k>0&&mod(k-r.down,bar)!=0)k--;
     const t=start+r.beats[k]+(tab?lag():-(s.getAudioTracks()[0].getSettings().latency||0));alignAt(t);const name=Y?.title||cur||'剛才聽到的音樂',isNew=r.meter!=st.meter||r.key!=st.key;before=null;res={name,bpm:st.bpm,meter:r.meter,key:r.key,w:['已對齊',r.meterSure?'推測':'不太確定',r.keySure?'推測':`也可能是 ${keyName(r.alt)}`],note:st.level=='basic'?'':'拍號只分辨得出 4/4、3/4、6/8、9/8。其他拍號請用「找拍號」。',use:isNew?{meter:r.meter,key:r.key,t,anchor:Y?.anchor}:null};draw();say(isNew?'已對齊並開始。其他結果是推測的，覺得對再按套用。':'已對齊並開始。')}
@@ -612,12 +613,12 @@ $('recent').onchange=e=>{const r=st.recent[e.target.value];if(r)useSong(r)};
 const packed=r=>{const p=new URLSearchParams({n:r.name,b:r.bpm,m:r.meter,l:r.lv.join(''),s:r.sub,u:validUnit(r.unit)?r.unit:legacyUnit(r.meter),g:(validGroups(r.meter,r.groups)?r.groups:meterGroups(r.meter)).join('+'),t:r.tone});if(r.key!=null)p.set('k',r.key);if(r.vid)p.set('v',r.vid);if(r.anchor!=null)p.set('a',r.anchor.toFixed(3));return SITE+'#'+p};
 const unpack=h=>{const p=new URLSearchParams(h.replace(/^#/,'')),b=+p.get('b'),m=p.get('m'),l=[...(p.get('l')||'')].map(Number),k=p.get('k'),v=p.get('v'),a=p.get('a');if(!p.get('n')||!(b>=20&&b<=300)||!okLv(m,l))return null;return{name:p.get('n').slice(0,80),bpm:lim(b),meter:m,lv:l,sub:p.has('s')&&[0,1,2,3,4].includes(+p.get('s'))?+p.get('s'):1,unit:validUnit(p.get('u'))?p.get('u'):legacyUnit(m),groups:validGroups(m,(p.get('g')||'').split('+').map(Number))?(p.get('g')||'').split('+').map(Number):meterGroups(m),tone:p.get('t'),key:/^\d+$/.test(k||'')&&+k<24?+k:null,vid:/^[\w-]{11}$/.test(v||'')?v:undefined,anchor:v&&a&&Math.abs(+a)<1e5?+a:undefined}};
 const sayS=(m,e)=>{$('smsg').textContent=m;$('smsg').className='status'+(e?' err':'')};
-const named=()=>$('sname').value.trim()||I18n.t(`${Math.round(st.bpm)} BPM 的歌`);
+const named=()=>I18n.typed($('sname'))||`${Math.round(st.bpm)} BPM 的歌`;
 const same=(a,b)=>a.vid&&b.vid?a.vid==b.vid:a.name==b.name;
 const store=()=>{const e=entry(named());st.recent=[e,...st.recent.filter(x=>!same(x,e))].slice(0,40);cur=e.name;if(Y)Y.title=e.name;draw();return e};
-$('save').onclick=()=>{const old=Y&&st.recent.find(x=>x.vid==Y.id);$('sname').value=I18n.name(old?.name||Y?.title||res?.name||cur||'');$('sname').placeholder=`${Math.round(st.bpm)} BPM 的歌`;$('ssum').textContent=summary(entry(''))+(Y&&Y.anchor==null?'。影片還沒對齊，先點 4 下再分享會更好。':'');$('slinkbox').hidden=true;$('sdel').hidden=$('recent').value==='';sayS('');$('dlg').showModal()};
+$('save').onclick=()=>{const old=Y&&st.recent.find(x=>x.vid==Y.id);I18n.fill($('sname'),old?.name||Y?.title||res?.name||cur||'');$('sname').placeholder=`${Math.round(st.bpm)} BPM 的歌`;$('ssum').textContent=summary(entry(''))+(Y&&Y.anchor==null?'。影片還沒對齊，先點 4 下再分享會更好。':'');$('slinkbox').hidden=true;$('sdel').hidden=$('recent').value==='';sayS('');$('dlg').showModal()};
 $('skeep').onclick=()=>{store();$('sdel').hidden=false;sayS('已記住，可以在上方選單找到。')};
-$('sshare').onclick=async()=>{const e=store(),url=packed(e),text=`${e.name}\n${I18n.t(summary(e))}`;$('slink').value=url;$('slinkbox').hidden=false;if(navigator.share&&matchMedia('(pointer:coarse)').matches)try{await navigator.share({title:I18n.t('金幣節拍器'),text,url});return sayS('已開啟分享。')}catch(x){if(x.name=='AbortError')return sayS('也可以直接複製上面的連結。')}
+$('sshare').onclick=async()=>{const e=store(),url=packed(e),text=`${I18n.name(e.name)}\n${I18n.t(summary(e))}`;$('slink').value=url;$('slinkbox').hidden=false;if(navigator.share&&matchMedia('(pointer:coarse)').matches)try{await navigator.share({title:I18n.t('金幣節拍器'),text,url});return sayS('已開啟分享。')}catch(x){if(x.name=='AbortError')return sayS('也可以直接複製上面的連結。')}
   try{await navigator.clipboard.writeText(text+'\n'+url);sayS('已複製，貼給好友或學生就可以。')}catch{$('slink').focus();$('slink').select();sayS('請複製上面的連結，貼給好友或學生。')}};
 $('sdel').onclick=()=>{const i=$('recent').value;if(i==='')return;const [r]=st.recent.splice(+i,1);cur=null;draw();$('sdel').hidden=true;sayS(`已刪除「${r.name}」。`)};$('sclose').onclick=()=>$('dlg').close();
 let gift=null;const receive=()=>{const r=unpack(location.hash);if(!r)return;try{history.replaceState(null,'',location.pathname+location.search)}catch{}gift=r;$('gname').textContent=r.name;$('gsum').textContent=summary(r);if(!$('got').open)$('got').showModal()};
@@ -668,7 +669,7 @@ const sun=()=>{const w=wxOK()&&st.wx.rise!=null&&st.wx.set>st.wx.rise+2?st.wx:nu
 const kind=()=>st.realw&&!noEmbed?(wxOK()?st.wx.kind:'clear'):st.wxm;
 const lookNote=()=>{const real=st.realw&&!noEmbed,n=$('wxnote'),s=sun(),bits=[];if(st.realt)bits.push(`${String(Math.floor(s.hour)).padStart(2,0)}:${String(Math.floor(s.hour%1*60+.01)).padStart(2,0)}`);bits.push(WX[kind()]);if(real&&wxOK()){bits.push(st.wx.temp+'°C');bits.unshift(st.loc=='me'?'目前位置':st.loc)}$('sky').textContent=bits.slice(innerWidth<520&&bits.length>3?1:0).join('　');
   n.textContent=noEmbed?'這個版本查不到即時天氣，可以自己選。':!real?'':wxBusy?'正在查天氣…':wxErr||(!st.loc?'選一個地點，就會顯示當地現在的天氣。':'');if(real&&wxOK()&&!wxErr&&!wxBusy){const a=document.createElement('a');a.href='https://open-meteo.com/';a.target='_blank';a.rel='noopener';a.textContent='Open-Meteo';n.append('天氣資料：',a,'，每 30 分鐘更新。')}};
-const drawLook=()=>{eggs.level=st.egg;$('eggnote').textContent=still.matches?'系統已設定減少動態效果，彩蛋不會出現。':'每隔幾個樂句，偶爾會在強拍出現小動畫；不會發出聲音。';for(const k of ['who','skin','face','pet','place','time','egg'])for(const b of $(k).querySelectorAll('button'))b.setAttribute('aria-pressed',String(st[k])==b.dataset.v);
+const drawLook=()=>{eggs.level=st.egg;eggs.look(eggScene());$('eggnote').textContent=still.matches?'系統已設定減少動態效果，彩蛋不會出現。':'每隔幾個樂句，偶爾會在強拍出現小動畫；不會發出聲音。';for(const k of ['who','skin','face','pet','place','time','egg'])for(const b of $(k).querySelectorAll('button'))b.setAttribute('aria-pressed',String(st[k])==b.dataset.v);
   $('realt').checked=st.realt;$('time').hidden=st.realt;$('realw').checked=st.realw;$('realwx').hidden=noEmbed;const real=st.realw&&!noEmbed;$('wherebox').hidden=!real;$('wxm').hidden=real;$('wxm').value=st.wxm;$('wxm').style.marginTop=noEmbed?'12px':'';$('where').value=st.loc;const c=st.items=='coin';$('items').checked=c;$('purse').hidden=$('resetrow').hidden=!c;$('reset').disabled=!st.coins&&!arm;lookNote()};
 setInterval(()=>{lookNote();if(!document.hidden)weather()},3e4);document.addEventListener('visibilitychange',()=>{if(!document.hidden)weather()});
 
@@ -755,7 +756,7 @@ const phasePump=type=>{
  phaseCursor=to+1e-7;
 };
 const phaseSeek=sec=>{
- sec=Math.max(0,Number(sec)||0);
+ sec=Math.max(0,Number(sec)||0);eggs.stop();
  if(Y){Y.p?.seekTo?.(sec,true);Y.t0=null;Y.s=[];phaseInvalidate();phaseLiveReset();return}
  if(phaseOutside())return phaseUI?.setAnalysisStatus('正在聆聽外部音樂，無法跳轉。請在播放音樂的地方操作。');
  if(song){const go=!!src;if(go)stop();pos=Math.min(song.buf.duration,sec);tick();phaseInvalidate();if(go)playSong();else if(song.map&&phaseMode!=='fixed'){const g=phaseCompile('file')?.at(pos);if(g)phaseApplySettings(g)}}
@@ -862,13 +863,16 @@ const phaseAnalyzeDecoded=async(a,name,type='file',known=null,ab=new AbortContro
    const k=await orAbort(keyPromise,ab.signal);stopCheck();if(k){r.key=k.key;r.keySure=k.keySure}
   }
   stopCheck();r.duration=a.duration;
+  // no beat anywhere: say so and leave tempo, meter and key as the user set them
+  const lost=!known&&!stored&&!Number.isFinite(r.bpm);
+  if(lost){const now={bpm:st.bpm,meter:st.meter,unit:st.unit,confidence:0,meterConfidence:0};Object.assign(r,now,{key:null,beats:[],sections:[{...now,start:0,end:a.duration,anchor:0,silent:true}]})}
   const map=RhythmTimeline.normalize(r,{...snapSettings(),duration:a.duration}),first=map.sections[0];
   const bpm=Number.isFinite(r.bpm)?lim(r.bpm):first.bpm,meter=ensureMeter(r.meter)?r.meter:first.meter,unit=validUnit(r.unit)?r.unit:first.unit;
   yClose();
   const source={buf:a,beats:map.beats?.length>=2?map.beats:[0,60/bpm],down:0,bpm,unit,meter,nudge:0,map,context};
-  apply({name,bpm,meter,key:Number.isInteger(r.key)?r.key:null,w:[(r.confidence||0)>.55?'音訊估計':'請確認速度',(r.meterConfidence||0)>.55?'音訊推測':'請確認拍號',r.keySure?'代表片段推測':'未確認'],note:stored?'已還原已編輯的時間軸；音檔保留在此裝置。':known?'示範使用已知的段落設定，供立即測試。':'完整樂曲已分析；拍號、強拍與變速位置為推測，請於時間軸修正。'},source);
-  st.unit=unit;draw();phasePublishMap(map,context);phaseUI?.setProgress(1,'完成・'+map.sections.length+' 個段落');phaseUI?.setAnalysisStatus(known?'示範音訊使用已知節拍設定，請播放並觀察主畫面。':stored?'已套用先前載入的修正時間軸。':'完整分析完成。請核對低信心段落及第一拍位置。');
-  say('分析完成，請按「播放／停止」或在時間軸拖動。');return true;
+  apply(lost?{name,key:st.key<0?null:st.key,w:['沿用原設定','沿用原設定',''],note:'這個音檔聽不出可靠的拍點。'}:{name,bpm,meter,key:Number.isInteger(r.key)?r.key:null,w:[(r.confidence||0)>.55?'音訊估計':'請確認速度',(r.meterConfidence||0)>.55?'音訊推測':'請確認拍號',r.keySure?'代表片段推測':'未確認'],note:stored?'已還原已編輯的時間軸；音檔保留在此裝置。':known?'示範使用已知的段落設定，供立即測試。':'完整樂曲已分析；拍號、強拍與變速位置為推測，請於時間軸修正。'},source);
+  st.unit=unit;draw();phasePublishMap(map,context);phaseUI?.setProgress(1,lost?'完成':'完成・'+map.sections.length+' 個段落');phaseUI?.setAnalysisStatus(lost?'聽不出可靠的拍點，已保留原本的速度與拍號。':known?'示範音訊使用已知節拍設定，請播放並觀察主畫面。':stored?'已套用先前載入的修正時間軸。':'完整分析完成。請核對低信心段落及第一拍位置。');
+  if(lost)say('聽不出可靠的拍點，已保留原本的速度與拍號。可以自己設定，或換一段清楚一點的音樂。',1);else say('分析完成，請按「播放／停止」或在時間軸拖動。');return true;
  }catch(e){if(ab.signal.aborted||e?.name==='AbortError'){back();phaseUI?.setProgress(null);say('已取消分析。');return false}back();phaseUI?.setProgress(null);throw e}
  finally{if(phaseAbort===ab)phaseAbort=null;busy(null)}
 };
