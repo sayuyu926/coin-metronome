@@ -640,12 +640,13 @@ const NAME=260,clip=n=>String(n).slice(0,NAME).replace(/[\ud800-\udbff]$/,''); /
 const MANY=200,free=n=>{let x=n;for(let k=2;st.recent.some(r=>r.name===x);k++){const end=` (${k})`;x=clip(n.slice(0,NAME-end.length))+end}return x};
 // two recordings with the same name and tempo are still two; only where one of them is not known may they be the same
 const sameTake=(a,b)=>!a.rec||!b.rec||a.rec===b.rec;
-// the entry this very recording already has with these settings, also when it had to be numbered because of its name
-const numbered=(x,n)=>{const end=x.match(/ \(\d+\)$/)?.[0];return !!end&&clip(n.slice(0,NAME-end.length))+end===x},
-  again=e=>e.rec&&!e.vid?st.recent.find(x=>x.rec===e.rec&&!x.vid&&(x.name===e.name||numbered(x.name,e.name))&&alike(x,e)):undefined;
+/* the entry this very recording already has with these settings: by its name first, else the one that was numbered
+   here because its name was taken (nr). A number that a person typed is part of the name */
+const numbered=(x,n)=>{const end=x.nr&&x.name.match(/ \(\d+\)$/)?.[0];return !!end&&clip(n.slice(0,NAME-end.length))+end===x.name},
+  again=e=>{if(!e.rec||e.vid)return;const all=st.recent.filter(x=>x.rec===e.rec&&!x.vid&&alike(x,e));return all.find(x=>x.name===e.name)||all.find(x=>numbered(x,e.name))};
 /* Into the list. mine: the entry this one replaces. Another song with the same name stays as it is; the new one gets a number. */
 const put=(e,mine=null)=>{const own=mine?undefined:again(e);if(own){e.name=own.name;e.own=own.own}const old=mine||own||(e.vid?st.recent.find(x=>x.vid===e.vid):st.recent.find(x=>x.name===e.name&&!x.vid&&alike(x,e)&&sameTake(x,e)));
-  if(st.recent.some(x=>x!==old&&x.name===e.name))e.name=free(e.name);e.id=old?.id||newId();e.rec||=old?.rec;st.recent=[e,...st.recent.filter(x=>x!==old)].slice(0,MANY);return e};
+  if(st.recent.some(x=>x!==old&&x.name===e.name)){e.name=free(e.name);e.nr=1}else if(old?.nr&&old.name===e.name)e.nr=1;e.id=old?.id||newId();e.rec||=old?.rec;st.recent=[e,...st.recent.filter(x=>x!==old)].slice(0,MANY);return e};
 const packed=r=>{const p=new URLSearchParams({n:r.name,b:r.bpm,m:r.meter,l:r.lv.join(''),s:r.sub,u:validUnit(r.unit)?r.unit:legacyUnit(r.meter),g:(validGroups(r.meter,r.groups)?r.groups:meterGroups(r.meter)).join('+'),t:r.tone});if(r.own&&I18n.marked(titled(r)))p.set('o',1);if(r.key!=null)p.set('k',r.key);if(r.vid)p.set('v',r.vid);if(r.anchor!=null)p.set('a',r.anchor.toFixed(3));return SITE+'#'+p};
 const unpack=h=>{const p=new URLSearchParams(h.replace(/^#/,'')),b=+p.get('b'),m=p.get('m'),l=[...(p.get('l')||'')].map(Number),k=p.get('k'),v=p.get('v'),a=p.get('a');if(!p.get('n')||!(b>=20&&b<=300)||!okLv(m,l))return null;return{name:clip(p.get('n')),own:p.get('o')==='1'||undefined,bpm:lim(b),meter:m,lv:l,sub:p.has('s')&&[0,1,2,3,4].includes(+p.get('s'))?+p.get('s'):1,unit:validUnit(p.get('u'))?p.get('u'):legacyUnit(m),groups:validGroups(m,(p.get('g')||'').split('+').map(Number))?(p.get('g')||'').split('+').map(Number):meterGroups(m),tone:p.get('t'),key:/^\d+$/.test(k||'')&&+k<24?+k:null,vid:/^[\w-]{11}$/.test(v||'')?v:undefined,anchor:v&&a&&Math.abs(+a)<1e5?+a:undefined}};
 const say2=(m,e)=>{$('smsg').textContent=m;$('smsg').className='status'+(e?' err':'')},sayS=say2;
