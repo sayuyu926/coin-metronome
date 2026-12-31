@@ -34,7 +34,7 @@ function director({random=Math.random,levels=LEVELS}={}){
   // switched off: gone at once, not with the next beat
   const d={get level(){return level},set level(v){level=v;if(!levels[v])end()},random,egg:null,log:null};
   let prev=null,bars=null,base=0,sinceBars=0,sinceSec=0,lastKind='';
-  const end=()=>{if(d.egg){d.egg=null;sinceBars=0;sinceSec=0}},sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level];
+  const end=()=>{if(d.egg){d.egg=null;sinceBars=0;sinceSec=0}},sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level]&&KINDS[d.egg.kind](scene);
   const same=(b,p)=>{const k=b.n-p.n;return k>=1&&b.key===p.key&&b.cells===p.cells&&(p.cell+k)%p.cells===b.cell&&Math.abs(b.t-p.t-k*p.len)<=Math.max(.06,p.len*.3)&&Math.abs(b.bpm/base-1)<=.04?k:0};
   /* pause, seek, clock jump: whatever is shown ends and a new phrase is counted from the next first beat;
      the time since the last surprise is kept */

@@ -25,6 +25,12 @@ test('medium comes more often than low',()=>{let a=0,b=0;for(let s=0;s<6;s++){a+
 test('switching off removes the one on screen at once, without a beat in between',()=>{
   for(const gone of [d=>{d.level='off'},d=>d.look({...SCENE,place:'river'}),d=>d.look({...SCENE,calm:true})]){const d=director({random:()=>0});const p=player(d);p.bpm=20;while(!d.egg)p.play(1);const n=d.egg.start;assert.ok(d.now(n,.5,1));gone(d);assert.equal(d.now(n,.5,1),null);assert.equal(d.egg,null)}
   const d=director({random:()=>0});const p=player(d);while(!d.egg)p.play(1);d.look(SCENE);d.level='mid';assert.ok(d.egg,'nothing changed for it: it stays')});
+test('it ends at once when its own conditions no longer hold, and only then',()=>{
+  const all=[];for(const place of ['forest','town','river'])for(const weather of ['clear','cloudy','fog','rain','storm','snow'])for(const night of [false,true])for(const pet of ['cat','none'])for(const items of ['coin','note'])for(const sky of [true,false])all.push({place,weather,night,pet,items,sky,calm:false});
+  let ended=0,kept=0;for(const kind of Object.keys(KINDS))for(const from of all.filter((s,i)=>i%7===0&&KINDS[kind](s)))for(const to of all.filter((s,i)=>i%5===0))for(const how of ['look','beat']){
+    const d=director({random:()=>.9}),p=player(d,from);p.bpm=20;d.force(kind);p.play(.25);assert.equal(d.egg?.kind,kind);const n=d.egg.start;if(how==='look')d.look(to);else{p.scene=to;p.play(.25)}
+    const stays=to.place===from.place&&KINDS[kind](to);assert.equal(!!d.egg,stays,kind+' '+how+' '+JSON.stringify([from,to]));if(!stays)assert.equal(d.now(n,.5,1),null);stays?kept++:ended++}
+  assert.ok(ended>500&&kept>100,ended+' '+kept)});
 test('a seek over whole bars, where every beat falls into place again, starts a new phrase and keeps the cooldown',()=>{
   const d=director({random:()=>0});d.level='mid';d.log=[];const p=player(d);p.play(16);p.play(0);const before=d.log.length;d.stop();const t=p.t;p.play(4);assert.equal(d.log.length,before,'not before four bars at the new place');p.play(1);assert.equal(d.log.length,before+1);assert.ok(Math.abs(d.log.at(-1).t-t-8)<1e-6);
   d.stop();p.play(14);assert.equal(d.log.length,before+1,'8 bars and 30 s since the last one still count')});
