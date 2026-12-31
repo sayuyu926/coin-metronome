@@ -27,9 +27,20 @@
     for(let i=0;i<y.length;i++){const a=Math.floor(i*ratio),b=Math.min(x.length,Math.max(a+1,Math.floor((i+1)*ratio)));let s=0;for(let j=a;j<b;j++)s+=x[j];y[i]=s/(b-a)}
     return {x:y,sr:rate};
   }
+  /* The same recording, only louder or softer, must give the same answer: the loudest moments are brought to one
+     level first, unless that would lift the hiss in the background out of the way it is compressed (LOUD, HISS). */
+  const LOUD=.9,HISS=.05;
+  function scale(x,hop,re,im){
+    const n=Math.floor(x.length/hop);let top=0;for(let i=0;i<x.length;i++)top=Math.max(top,Math.abs(x[i]));if(!(top>1e-6))return 1.6;
+    const mags=[],step=Math.max(1,Math.floor(n/160));for(let i=1;i<n-1;i+=step){
+      for(let k=0;k<N;k++){const j=i*hop+k-(N>>1);re[k]=(j>=0&&j<x.length?x[j]:0)*table[k];im[k]=0}
+      fft(re,im);for(let k=8;k<N/2;k+=5)mags.push(Math.hypot(re[k],im[k]))}
+    mags.sort((a,b)=>a-b);const hiss=mags[mags.length>>1]||0;return Math.min(LOUD/top,HISS/(hiss||1e-9));
+  }
   function makeScanner(samples,sampleRate){
     const d=downsample(samples,sampleRate),x=d.x,sr=d.sr,hop=Math.max(1,Math.round(sr*.010)),fps=sr/hop,F=Math.max(0,Math.ceil(x.length/hop)),flux=new Float32Array(F),accent=new Float32Array(F),low=new Float32Array(F),rms=new Float32Array(F);
     const re=new Float32Array(N),im=new Float32Array(N),last=new Float32Array(N/2);
+    const gain=scale(x,hop,re,im);
     let f=0,peak=0,total=0;
     return {
       F, fps, duration:samples.length/sampleRate, done:()=>f>=F,
@@ -40,7 +51,7 @@
           for(let i=0;i<N;i++){const j=f*hop+i-(N>>1),z=j>=0&&j<x.length?x[j]:0;re[i]=z*table[i];im[i]=0;sum+=z*z;mx=Math.max(mx,Math.abs(z))}
           fft(re,im);let diff=0,lo=0;
           for(let k=1;k<N/2;k++){
-            const mag=Math.sqrt(re[k]*re[k]+im[k]*im[k]),v=Math.log1p(mag*1.6),dd=Math.max(0,v-last[k]);
+            const mag=Math.sqrt(re[k]*re[k]+im[k]*im[k]),v=Math.log1p(mag*gain),dd=Math.max(0,v-last[k]);
             diff+=dd;if(k*sr/N<260)lo+=dd;
             last[k]=v;
           }
@@ -70,9 +81,15 @@
           // Avoid duplicate spectral transients within one acoustic attack.
           const lastp=peaks[peaks.length-1];if(lastp&&p.t-lastp.t<.065){if(p.strength>lastp.strength)peaks[peaks.length-1]=p}else peaks.push(p);
         }
-        return {peaks,fps,level:Float32Array.from(rms,v=>Math.log(v+1e-5)),duration:samples.length/sampleRate,silences:quietSpans(rms,fps,Math.sqrt(total/Math.max(1,F))),quiet:peak<.0015||Math.sqrt(total/Math.max(1,F))<.00015,signalRms:Math.sqrt(total/Math.max(1,F))};
+        return {peaks,fps,onset:onsets(novelty),level:Float32Array.from(rms,v=>Math.log(v+1e-5)),duration:samples.length/sampleRate,silences:quietSpans(rms,fps,Math.sqrt(total/Math.max(1,F))),quiet:peak<.0015||Math.sqrt(total/Math.max(1,F))<.00015,signalRms:Math.sqrt(total/Math.max(1,F))};
       }
     }
+  }
+  /* How much new sound starts around each moment (about 80 ms wide, so that swelling notes count as well), summed up */
+  function onsets(novelty){
+    const n=novelty.length,own=new Float32Array(n),sum=new Float64Array(n+1);let all=0;
+    for(let i=0;i<n;i++){let v=0;for(let d=-4;d<=4;d++)v+=(5-Math.abs(d))*(novelty[i+d]||0);all+=own[i]=v/25}
+    const m=all/Math.max(1,n)||1;for(let i=0;i<n;i++)sum[i+1]=sum[i]+Math.sqrt(own[i]/m);return sum;
   }
   /* Pauses of 4 s and more: nothing can be observed there. Hiss counts as a pause too: far
      below the music and even, while soft playing still rises and falls. */
@@ -256,7 +273,48 @@
     const level=k=>mean(beats.map(t=>at(t+k*period/12))),rest=[];for(let k=1;k<12;k++)rest.push(level(k));rest.sort((x,y)=>x-y);
     return level(0)/(mean(rest.slice(2,5))+.1);
   }
-  function estimateWindow(features,start=0,end=features.duration){
+  /* Slow music. A window of attacks is easily counted two, three or four times too fast, because some small sound
+     always lies near every point of a dense grid. Here the question is turned round: what is the fastest beat
+     that has a new sound every time and next to nothing new in between? */
+  const SLOW=72,CELLS=20;
+  /* The new sounds of a stretch, cut into beats and laid on top of each other. drift: the last beat is that much longer.
+     same: does every beat look alike? hits: how many beats have a sound; between: the most that happens elsewhere. */
+  function fold(f,from,to,bpm,drift=0,least=.4){
+    const E=f.onset,at=t=>E[clamp(Math.round(t*f.fps),0,E.length-1)],step=60/bpm,n=Math.floor((to-from)/step);if(n<4)return null;
+    const shape=new Float64Array(CELLS),rows=[];let all=0,t=from+((to-from)-n*step)/2;const t0=t;
+    for(let i=0;i<n;i++){const row=new Float64Array(CELLS),own=step*(1+drift*((i+.5)/n-.5));let s=0,x=at(t);for(let k=0;k<CELLS;k++){const y=at(t+(k+1)/CELLS*own);row[k]=y-x;s+=y-x;x=y}t+=own;
+      for(let k=0;k<CELLS;k++){row[k]-=s/CELLS;shape[k]+=row[k]/n;all+=row[k]*row[k]}rows.push(row)}
+    let kept=0;for(const v of shape)kept+=v*v*n;const same=all?(n*kept/all-1)/(n-1):0;if(same<least)return null;
+    const near=(a,k)=>a[mod(k-1,CELLS)]+a[mod(k,CELLS)]+a[mod(k+1,CELLS)];let top=0;for(let k=1;k<CELLS;k++)if(near(shape,k)>near(shape,top))top=k;
+    const floor=[...shape.keys()].map(k=>near(shape,k)).sort((x,y)=>x-y)[CELLS>>2],peak=near(shape,top)-floor;
+    let between=0;for(let k=4;k<=CELLS-4;k++)between=Math.max(between,near(shape,top+k)-floor);
+    const mid=Math.floor(n/2);let start=t0;for(let i=0;i<mid;i++)start+=step*(1+drift*((i+.5)/n-.5));
+    return {bpm,same,between:between/peak,hits:rows.filter(r=>near(r,top)-floor>peak*.35).length/n,phase:start+(top+.5)/CELLS*step,drift,n,from,to};
+  }
+  // does the loudness come back with the same beat? In noise it does not.
+  function alike(f,z){const step=60/z.bpm,own=[];for(let k=Math.ceil((z.from-z.phase)/step);z.phase+k*step<z.to;k++)own.push(z.phase+k*step);return Math.max(0,laid(f,own,step,z.from,z.to).same)}
+  // a quick grid with a sound on every one of its beats is no slow beat counted too fast
+  const everyBeat=(f,from,to,bpm)=>{const z=fold(f,from,to,bpm,0,.3);return !!z&&z.hits>=.8};
+  /* Some small sound near every point of a grid is not yet a beat. Unless the beats look alike, the tempo is a guess. */
+  const vague=(f,from,to,bpm)=>{const m=(from+to)/2,a=Math.max(from,m-12),b=Math.min(to,m+12),z=fold(f,a,b,bpm,0,-1);return !!z&&!(z.same>=.3&&z.hits>=.7)&&!(fold(f,a,Math.min(b,a+10),bpm,0,.3)?.hits>=.7)};
+  /* Every other beat clearly stronger: half the speed fits as well (slow music with some eighth notes in it). */
+  function maybeHalf(f,from,to,bpm){
+    const m=(from+to)/2,a=Math.max(from,m-12),b=Math.min(to,m+12);if(bpm<76||bpm>170)return false;
+    const z=fold(f,a,b,bpm/2,0,.3),own=fold(f,a,b,bpm,0,-1);return !!z&&!!own&&z.hits>=.85&&z.between<.7&&own.hits<.85&&z.same>own.same*1.25;
+  }
+  function slowBeat(f,from,to){
+    from=Math.max(0,from);to=Math.min(f.duration-.05,to);let best=null;if(to-from<9)return null;
+    for(let bpm=20;bpm<SLOW;bpm*=1.004){const z=fold(f,from,to,bpm);if(z&&z.between<.35&&z.hits>=.8&&(!best||z.same>best.same*(bpm>best.bpm*1.3?.75:1)))best=z}
+    if(best)best.level=alike(f,best);return best;
+  }
+  /* The same beat as next door? One tempo is asked for, a little faster or slower at most, so much less evidence will do
+     than for finding a tempo out of nothing. */
+  function goesWith(f,from,to,bpm){
+    from=Math.max(0,from);to=Math.min(f.duration-.05,to);let best=null;
+    for(let q=.93;q<=1.071;q+=.01)for(const drift of [0,-.08,.08,-.16,.16]){const z=fold(f,from,to,bpm*q,drift,.25);if(z&&(!best||z.same-Math.abs(drift)*.3>best.same-Math.abs(best.drift)*.3))best=z}
+    if(best)best.level=alike(f,best);return best;
+  }
+  function estimateWindow(features,start=0,end=features.duration,wide=[start,end],known=null){
     const duration=end-start,raw=peaksIn(features,start,end);
     if(features.quiet||duration<3||raw.length<4)return empty(duration);
     const norm=Math.max(.01,med(raw.map(p=>p.amp)),mean(raw.map(p=>p.amp))*.38);
@@ -297,6 +355,11 @@
       const merit=score*(.16+.84*coverage)*(.30+.70*concentration)*(.82+.18*Math.min(meanHit,1.5)/1.5);
       if(!best||merit>best.merit)best={t,grid,shift,coverage,concentration,merit};
     }
+    const slow=known||slowBeat(features,...wide)||slowBeat(features,start,end);
+    // attacks that already sit neatly on a quicker grid are that grid; otherwise the slow beat explains them better
+    const noise=!best||best.grid.length<3||beatless(features,p,best.grid.map(b=>b.t),best.t,start,duration);
+    if(slow&&(known||noise?slow.same+slow.level>1:60/slow.bpm>best.t*1.3&&best.concentration<.55&&!everyBeat(features,start,end,60/best.t))){const t=60/slow.bpm,shift=start+mod(slow.phase-start,t),grid=buildGrid(p,start,end,t,shift);
+      best={t,grid,shift,coverage:slow.hits,concentration:clamp(slow.same,0,1),merit:0,slow}}
     if(!best||best.grid.length<3)return empty(duration);
     // Refine pulse spacing using matched actual events. A local fit improves
     // integer/fractional BPM without claiming precise tempo in an unstable window.
@@ -308,23 +371,28 @@
     let mt=read,beatsAt=g;
     if(isHemiola(g.map(b=>b.t),p,read)){const q=period*1.5,grid=buildGrid(p,start,end,q,g[read.phase].t),m=meterOf(grid,p,q);if(m.unit==='dq'){mt=m;beatsAt=grid;period=q}}
     if(confidence<.18)return empty(duration);
-    if(beatless(features,p,beatsAt.map(b=>b.t),period,start,duration))return {...empty(duration),beatless:true};
+    if(!best.slow&&beatless(features,p,beatsAt.map(b=>b.t),period,start,duration))return {...empty(duration),beatless:true};
+    if(best.slow)mt={...mt,slow:true};
     const anchor=beatsAt[Math.min(mt.phase,beatsAt.length-1)]?.t??beatsAt[0]?.t??start;
     // attacks per second, ignoring the small peaks that hiss and room noise add
     const loudest=raw.map(q=>q.strength).sort((x,y)=>x-y)[Math.floor(raw.length*.9)]||0;
     const kept=mt.group>1?beatsAt.filter((_,i)=>mod(i-mt.phase,mt.group)===0):beatsAt;
-    return {bpm:bpmRound(clamp(60/period/mt.group,20,300)),meter:mt.meter,unit:mt.unit,confidence,meterConfidence:mt.meterConfidence,anchor:round(anchor),beats:kept.map(b=>round(b.t)),duration,density:raw.filter(q=>q.strength>loudest*.3).length/duration,...between(kept,p)};
+    return {...(mt.slow?{slow:true}:{}),bpm:bpmRound(clamp(60/period/mt.group,20,300)),meter:mt.meter,unit:mt.unit,confidence,meterConfidence:mt.meterConfidence,anchor:round(anchor),beats:kept.map(b=>round(b.t)),duration,density:raw.filter(q=>q.strength>loudest*.3).length/duration,...between(kept,p)};
   }
-  function estimate(samples,sampleRate){
+  /* lead: that many seconds at the start only help to recognise a slow beat; times count from after them */
+  function estimate(samples,sampleRate,{lead=0}={}){
     if(!samples||!samples.length||!Number.isFinite(sampleRate)||sampleRate<1000)return empty();
     const scan=makeScanner(samples,sampleRate);scan.step(Infinity);
-    const e=estimateWindow(scan.finish());
+    const f=scan.finish(),skip=lead>0&&f.duration-lead>=3?lead:0,all={...estimateWindow(f,skip,f.duration,[0,f.duration]),features:f};
+    const e=skip?{...all,anchor:round(all.anchor-skip),beats:all.beats.map(t=>round(t-skip)).filter(t=>t>=0)}:all,bare=({features,...x})=>x;
     // sounds between the beats nearly as loud as the beats: say that twice the speed fits as well
-    return e.bpm&&e.unit==='q'&&e.bpm*2<=300&&e.offRate>.8&&e.offLoud>e.onLoud*.55?{...e,alt:bpmRound(e.bpm*2)}:e;
+    if(e.bpm&&!e.slow&&e.unit==='q'&&maybeHalf(f,skip,f.duration,e.bpm))return bare({...e,alt:bpmRound(e.bpm/2)});
+    if(e.bpm&&!e.slow&&e.confidence>.5&&vague(f,skip,f.duration,e.bpm))e.confidence=.5;
+    return bare(e.bpm&&!e.slow&&e.unit==='q'&&e.bpm*2<=300&&e.offRate>.8&&e.offLoud>e.onLoud*.55?{...e,alt:bpmRound(e.bpm*2)}:e);
   }
 
   function normalizeSection(s,end){
-    return {start:round(s.start),end:round(end),bpm:s.bpm==null?null:bpmRound(s.bpm),meter:s.meter||'4/4',unit:s.unit||'q',confidence:round(s.confidence||0),meterConfidence:round(s.meterConfidence||0),anchor:round(s.anchor||s.start||0),...(s.silent?{silent:true}:{}),...(s.guess?{guess:true}:{}),...(s.alt?{alt:bpmRound(s.alt)}:{})};
+    return {start:round(s.start),end:round(end),bpm:s.bpm==null?null:bpmRound(s.bpm),meter:s.meter||'4/4',unit:s.unit||'q',confidence:round(s.confidence||0),meterConfidence:round(s.meterConfidence||0),anchor:round(s.anchor||s.start||0),...(s.silent?{silent:true,...(s.hush?{hush:true}:{})}:{}),...(s.guess?{guess:true}:{}),...(s.alt?{alt:bpmRound(s.alt)}:{})};
   }
   const speedDifferent=(a,b)=>!!a?.bpm&&!!b?.bpm&&Math.abs(a.bpm-b.bpm)>Math.max(3.5,a.bpm*.055);
   /* The same music can be counted at half, double, triplet... speed. Neighbouring
@@ -334,7 +402,7 @@
   const compound=w=>w.unit==='dq'&&w.meterConfidence>.2&&(w.edge<.25||w.offRate<.5);
   function unifyLevels(good,features){
     for(const w of good)w.raw=w.bpm;
-    const flush=group=>{const vote=new Map();for(const g of group){const k=g.level.toFixed(3);vote.set(k,(vote.get(k)||0)+g.w.confidence*Math.exp(-.5*(Math.log2(g.w.bpm/106)/1.6)**2))}
+    const flush=group=>{const vote=new Map();for(const g of group){const k=g.level.toFixed(3);vote.set(k,(vote.get(k)||0)+(g.w.slow?4*g.w.confidence:g.w.confidence*Math.exp(-.5*(Math.log2(g.w.bpm/106)/1.6)**2)))}
       const win=+[...vote].sort((a,b)=>b[1]-a[1])[0][0];
       // how busy the piece is wherever it was read at the winning speed, not only right here
       const speed=group.find(g=>Math.abs(g.level/win-1)<.02).w.raw,usual=med(good.filter(w=>Math.abs(w.raw/speed-1)<.03).map(w=>w.density));
@@ -368,7 +436,7 @@
     // softer than beats, so sounds as loud as the earlier beats are beats themselves.
     for(let i=0;i<good.length;){let j=i+1;while(j<good.length&&Math.abs(good[j].bpm/good[j-1].bpm-1)<.03)j++;
       const part=good.slice(i,j);i=j;
-      if(part.length<4||part[0].bpm>150)continue;
+      if(part.length<4||part[0].bpm>150||part.filter(w=>w.slow).length>=part.length/2)continue;
       let few=Infinity;for(let a=1;a<part.length;a++)few=Math.min(few,Math.max(part[a-1].density,part[a].density));
       const beat=med(part.filter(w=>w.density<few*1.25).map(w=>w.onLoud));
       // (a beat that now holds a triplet is busier as well, but no faster)
@@ -547,7 +615,7 @@
         if(j0>=0&&own.length>=8&&off.every(x=>Math.abs(x)<.05))anchor+=mean(off);
         // Very fast music is easily read at half speed. With sounds as loud and as sharp as beats in between, a bar
         // of three to seven of those (or four, where half speed only finds two) decides for the fast one.
-        if(m.unit==='q'&&m.group===1&&s.bpm>=90&&s.bpm<=150&&end-start>=6){
+        if(m.unit==='q'&&m.group===1&&s.bpm>=90&&s.bpm<=150&&end-start>=6&&!maybeHalf(features,start,end,s.bpm)){
           const gap=between(own.map(t=>({t})),local);
           if(gap.offRate>.8&&gap.edge>.7&&gap.offLoud>gap.onLoud*.55){
             const quick={...s,start,end,bpm:s.bpm*2,anchor:times[m.from]},fine=trackBeats(features,[quick],[]);
@@ -556,8 +624,10 @@
                 const span=fine.at(-1)-fine[0],exact=60*(fine.length-1)/span,bpm=Math.abs(exact/quick.bpm-1)<.02?exact:quick.bpm;
                 sections.push(normalizeSection({...quick,bpm,meter:c.k+'/4',unit:'q',meterConfidence:Math.min(c.confidence,.6),confidence:Math.min(s.confidence,.5),alt:bpm/2,anchor:fine[c.phase]},end));beats.push(...fine);return}}}}
         // sounds between the beats that are nearly as loud as the beats: twice the speed fits as well
-        const gap=between(own.map(t=>({t})),local),both=m.unit==='q'&&m.group===1&&bpm*2<=300&&gap.offRate>.8&&gap.offLoud>gap.onLoud*.55;
-        sections.push(normalizeSection({...s,...m,start,bpm,anchor,...(both?{alt:bpm*2,confidence:Math.min(s.confidence,.5)}:{})},end));beats.push(...own)});
+        const gap=between(own.map(t=>({t})),local),calm=windows.filter(w=>w.bpm&&w.center>=start&&w.center<=end),calmly=calm.length>0&&calm.filter(w=>w.slow).length>=calm.length/2,both=!calmly&&m.unit==='q'&&m.group===1&&bpm*2<=300&&gap.offRate>.8&&gap.offLoud>gap.onLoud*.55;
+        const half=!both&&m.unit==='q'&&m.group===1&&!calmly&&maybeHalf(features,start,end,bpm);
+        if(!calmly&&s.confidence>.5&&vague(features,start,end,bpm))s.confidence=.5;
+        sections.push(normalizeSection({...s,...m,start,bpm,anchor,...(half?{alt:bpm/2,confidence:Math.min(s.confidence,.5)}:both?{alt:bpm*2,confidence:Math.min(s.confidence,.5)}:{})},end));beats.push(...own)});
     }
     // 2/4 against 4/4, or no evidence at all: follow a better supported neighbour at a
     // similar pulse, and keep the confidence low so the page still asks for a check
@@ -596,6 +666,13 @@
     }
     return out;
   }
+  /* A window that heard nothing, or counted a slow beat too fast, asks the ones next to it: does their beat go on here? */
+  function neighbours(f,windows){
+    const sure=w=>w?.bpm&&(w.slow||w.confidence>.6),pass=(i,d)=>{const w=windows[i],by=windows[i+d];if(!sure(by)||w.slow||w.bpm&&!(by.slow&&w.bpm>by.bpm*1.3))return;
+      const z=goesWith(f,w.start,w.end,by.bpm);if(!z||z.hits<.65||(w.bpm?z.between>.45||z.same<.35:z.same+z.level<.75))return;
+      const again=estimateWindow(f,w.start,w.end,[w.start,w.end],z);if(again.bpm&&Math.abs(again.bpm/z.bpm-1)<.05)windows[i]={...again,center:w.center,start:w.start,end:w.end,slow:by.slow,relayed:true}};
+    for(let i=1;i<windows.length;i++)pass(i,-1);for(let i=windows.length-2;i>=0;i--)pass(i,1);
+  }
   /* Windows in which nothing but noise was heard. The music next to it ends with its last clear attack and
      starts again with the first one. */
   function withoutNoise(f,windows,from,to){
@@ -615,6 +692,8 @@
     if(!out.length)return null;
     if(to>at+.05)out.push([at,to]);return out;
   }
+  // nothing at all (about -66 dB and less), as opposed to sound in which no beat can be found
+  const hushed=(f,from,to)=>{const s=Array.from(f.level.subarray(Math.floor((from+.3)*f.fps),Math.ceil((to-.3)*f.fps))).sort((x,y)=>x-y);return !s.length||s[Math.floor((s.length-1)*.9)]<Math.log(.0005)};
   async function analyzeCore(samples,sr,{onProgress,signal}={}){
     if(!samples?.length||!sr)throw Error('沒有音訊可分析');
     const scan=makeScanner(samples,sr);
@@ -624,11 +703,12 @@
     }
     if(signal?.aborted)throw abort();
     const f=scan.finish(),duration=f.duration;
-    if(f.quiet||f.peaks.length<4){onProgress?.(1);return {...empty(duration),sections:[normalizeSection({...empty(duration),start:0,silent:true},duration)]}};
+    if(f.quiet||f.peaks.length<4){onProgress?.(1);return {...empty(duration),sections:[normalizeSection({...empty(duration),start:0,silent:true,hush:hushed(f,0,duration)},duration)]}};
     // music on either side of a long pause is analysed on its own: the beat may well
     // come back at another place, and the pause itself is no evidence of anything
     // so quiet that it looks like a pause, yet with a steady beat: very soft music, analysed on its own as well
-    const pulse=(a,b)=>{for(let c=a;b-c>=4;c+=6){const w=estimateWindow(f,c,Math.min(b,c+12));if(w.confidence>.6&&laid(f,w.beats,60/w.bpm,c,Math.min(b,c+12)).same>EVEN)return true}return false};
+    const pulse=(a,b)=>{for(let c=a;b-c>=4;c+=6){const w=estimateWindow(f,c,Math.min(b,c+12));if(w.confidence>.6&&laid(f,w.beats,60/w.bpm,c,Math.min(b,c+12)).same>EVEN)return true}
+      for(let c=a;b-c>=9;c+=12){const z=slowBeat(f,c,Math.min(b,c+24));if(z&&z.same+z.level>1.1)return true}return false};
     const spans=[];let at=0;for(const [a,b] of f.silences){if(a>at+.05)spans.push([at,a]);spans.push([a,b,pulse(a,b)?'soft':'silent']);at=b}if(duration>at+.05||!spans.length)spans.push([at,duration]);
     if(!spans.some(([a,b,kind])=>kind!=='silent'&&b-a>=3))spans.splice(0,spans.length,[0,duration]);
     const sections=[],beats=[];let told=.68,wasSoft=false;
@@ -648,10 +728,11 @@
       for(let i=0;i<centers.length;i++){
         if(signal?.aborted)throw abort();
         const c=centers[i],a=Math.max(from,c-win/2),b=Math.min(to,c+win/2);
-        windows.push({...estimateWindow(f,a,b),center:c,start:a,end:b});
+        windows.push({...estimateWindow(f,a,b,[Math.max(from,c-win),Math.min(to,c+win)]),center:c,start:a,end:b});
         onProgress?.(told=Math.max(told,.68+.28*(from+(to-from)*(i+1)/centers.length)/duration));
         if(i%3===0)await pause();
       }
+      neighbours(f,windows);
       // noise without a beat, in between or on its own, is a pause as well: cut it out and look at the rest again
       const rest=withoutNoise(f,windows,from,to);
       if(rest){spans.unshift(...rest);continue}
@@ -665,10 +746,12 @@
         if(Math.abs(gap-Math.round(gap))*step<.25*60/prev.bpm+.004*(next.start-prev.start)){prev.end=next.end;prev.confidence=Math.min(prev.confidence,next.confidence);prev.meterConfidence=Math.min(prev.meterConfidence,next.meterConfidence);part.sections.shift()}}
       sections.push(...part.sections);beats.push(...part.beats);wasSoft=soft;
     }
+    // two pauses in a row are one
+    for(let i=1;i<sections.length;i++){const a=sections[i-1],b=sections[i];if(a.borrow&&b.borrow&&!a.heard&&!b.heard&&hushed(f,a.start,a.end)===hushed(f,b.start,b.end)){a.end=b.end;sections.splice(i--,1)}}
     // those stretches keep the speed of the music before them (at the very start: after them)
     sections.forEach((s,i)=>{if(!s.borrow)return;
       const near=sections.slice(0,i).reverse().find(x=>x.bpm&&!x.borrow)||sections.find(x=>x.bpm&&!x.borrow)||empty(duration);
-      const own={...near,start:s.start,confidence:0,meterConfidence:0,silent:!s.heard,guess:s.heard};
+      const own={...near,start:s.start,confidence:0,meterConfidence:0,silent:!s.heard,guess:s.heard,hush:!s.heard&&hushed(f,s.start,s.end)};
       if(s.heard&&near.bpm){own.anchor=firstBeat(f,{...own,end:s.end});const list=peaksIn(f,s.start,s.end).map(p=>({...p,w:p.amp}));
         for(const t of trackBeats(f,[{...own,end:s.end}],[]))if(nearPeak(list,t,.06))beats.push(t)}
       delete own.alt;sections[i]=normalizeSection(own,s.end)});
