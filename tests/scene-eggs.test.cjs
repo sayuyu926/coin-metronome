@@ -22,7 +22,12 @@ for(const level of ['low','mid'])for(const meter of ['3/4','4/4','6/8','7/8'])fo
 test('the same seed gives the same surprises, another seed gives others',()=>{const a=run(7,'low','4/4',120,1800).log,b=run(7,'low','4/4',120,1800).log,c=run(8,'low','4/4',120,1800).log;assert.ok(a.length>5);assert.deepEqual(a,b);assert.notDeepEqual(a,c)});
 test('off, and reduced motion: never',()=>{assert.equal(run(1,'off','4/4',120,7200).log.length,0);const d=director({random:()=>0});d.log=[];const p=player(d,{...SCENE,calm:true});p.play(3000);assert.equal(d.log.length,0)});
 test('medium comes more often than low',()=>{let a=0,b=0;for(let s=0;s<6;s++){a+=run(s,'low','4/4',100,3600).log.length;b+=run(s,'mid','4/4',100,3600).log.length}assert.ok(b>a*1.25,a+' '+b)});
-test('switching off removes the one on screen',()=>{const d=director({random:()=>0});const p=player(d);while(!d.egg)p.play(1);d.level='off';p.play(1);assert.equal(d.egg,null)});
+test('switching off removes the one on screen at once, without a beat in between',()=>{
+  for(const gone of [d=>{d.level='off'},d=>d.look({...SCENE,place:'river'}),d=>d.look({...SCENE,calm:true})]){const d=director({random:()=>0});const p=player(d);p.bpm=20;while(!d.egg)p.play(1);const n=d.egg.start;assert.ok(d.now(n,.5,1));gone(d);assert.equal(d.now(n,.5,1),null);assert.equal(d.egg,null)}
+  const d=director({random:()=>0});const p=player(d);while(!d.egg)p.play(1);d.look(SCENE);d.level='mid';assert.ok(d.egg,'nothing changed for it: it stays')});
+test('a seek over whole bars, where every beat falls into place again, starts a new phrase and keeps the cooldown',()=>{
+  const d=director({random:()=>0});d.level='mid';d.log=[];const p=player(d);p.play(16);p.play(0);const before=d.log.length;d.stop();const t=p.t;p.play(4);assert.equal(d.log.length,before,'not before four bars at the new place');p.play(1);assert.equal(d.log.length,before+1);assert.ok(Math.abs(d.log.at(-1).t-t-8)<1e-6);
+  d.stop();p.play(14);assert.equal(d.log.length,before+1,'8 bars and 30 s since the last one still count')});
 test('pause: nothing is made up for, and a start waits for a full phrase',()=>{const d=director({random:()=>0});d.log=[];const p=player(d);p.play(23);assert.equal(d.log.length,0);p.stop(3600);
   const t=p.t;p.play(8);assert.equal(d.log.length,0,'not on the first beat after an hour of pause');p.play(1);assert.equal(d.log.length,1);assert.ok(Math.abs(d.log[0].t-t-16)<1e-6);
   p.stop();assert.equal(d.egg,null);assert.equal(d.now(3,0,1),null);p.play(9);assert.equal(d.log.length,1,'cooldown goes on after the pause')});

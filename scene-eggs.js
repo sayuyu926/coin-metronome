@@ -30,16 +30,22 @@ const eligible=e=>Object.keys(KINDS).filter(k=>KINDS[k](e));
 /* beat(b): once for every beat box that is shown, with its audio-clock time.
    b: t, n (running number), cell, cells (per bar), len (seconds per box), bpm, key (meter + unit + grouping), free, scene */
 function director({random=Math.random,levels=LEVELS}={}){
-  const d={level:'low',random,egg:null,log:null};
+  let level='low';
+  // switched off: gone at once, not with the next beat
+  const d={get level(){return level},set level(v){level=v;if(!levels[v])end()},random,egg:null,log:null};
   let prev=null,bars=null,base=0,sinceBars=0,sinceSec=0,lastKind='';
-  const end=()=>{if(d.egg){d.egg=null;sinceBars=0;sinceSec=0}},sync=()=>{prev=null;bars=null;end()};
+  const end=()=>{if(d.egg){d.egg=null;sinceBars=0;sinceSec=0}},sync=()=>{prev=null;bars=null;end()},fits=scene=>scene.place===d.egg.place&&!scene.calm&&!!levels[level];
   const same=(b,p)=>{const k=b.n-p.n;return k>=1&&b.key===p.key&&b.cells===p.cells&&(p.cell+k)%p.cells===b.cell&&Math.abs(b.t-p.t-k*p.len)<=Math.max(.06,p.len*.3)&&Math.abs(b.bpm/base-1)<=.04?k:0};
+  /* pause, seek, clock jump: whatever is shown ends and a new phrase is counted from the next first beat;
+     the time since the last surprise is kept */
   d.stop=sync;
+  /* the scene was changed by hand: do not wait for the next beat either */
+  d.look=scene=>{if(d.egg&&!fits(scene))end()};
   d.beat=b=>{
     const k=prev?same(b,prev):0;
     if(!k){sync();base=b.bpm}else{sinceSec+=b.t-prev.t}
     const crossed=k?Math.floor((prev.cell+k)/b.cells):0;prev=b;sinceBars+=crossed;
-    if(d.egg&&(b.n>=d.egg.start+d.egg.cells||b.scene.place!==d.egg.place||b.scene.calm||!levels[d.level]))end();
+    if(d.egg&&(b.n>=d.egg.start+d.egg.cells||!fits(b.scene)))end();
     if(b.cell!==0){if(bars!=null)bars+=crossed;return null}
     // free time has no bars: count four beats as one
     const per=b.free?4:1;
