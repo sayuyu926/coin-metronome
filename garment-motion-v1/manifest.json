@@ -1,0 +1,612 @@
+{
+  "schema": "coin-metronome/garment-motion/1",
+  "status": "review-only",
+  "direction": "right",
+  "skin": "original",
+  "loop": "two main beats",
+  "artwork": "pixel artwork only; no audio, particles or runtime code",
+  "resolution": {
+    "width": 2560,
+    "height": 320,
+    "frameWidth": 160,
+    "frameHeight": 160,
+    "columns": 16,
+    "rows": 2,
+    "count": 32,
+    "order": "row-major",
+    "alpha": "0 or 255",
+    "filter": "nearest"
+  },
+  "anchor": {
+    "x": 80,
+    "y": 148,
+    "origin": "top-left",
+    "groundPixel": 147
+  },
+  "layers": {
+    "compose": [
+      "back",
+      "body",
+      "front"
+    ],
+    "flattened": "full",
+    "inspectionOnly": "fabric",
+    "keepSameFrame": true
+  },
+  "effectsBaked": [],
+  "framesPerMainBeat": 16,
+  "contactFrames": [
+    0,
+    16
+  ],
+  "characters": [
+    {
+      "id": "01",
+      "sceneActor": 1,
+      "name": "探險家"
+    },
+    {
+      "id": "02",
+      "sceneActor": 2,
+      "name": "旅行家"
+    },
+    {
+      "id": "03",
+      "sceneActor": 3,
+      "name": "狐狸"
+    },
+    {
+      "id": "04",
+      "sceneActor": 4,
+      "name": "攝影師"
+    },
+    {
+      "id": "05",
+      "sceneActor": 5,
+      "name": "星星學徒"
+    },
+    {
+      "id": "06",
+      "sceneActor": 6,
+      "name": "浣熊"
+    }
+  ],
+  "gaits": [
+    {
+      "key": "walk",
+      "displayName": "走路",
+      "demoBpm": 64,
+      "proposedMainBpmRange": [
+        20,
+        69
+      ],
+      "expression": "放鬆",
+      "maxAirPx": 0
+    },
+    {
+      "key": "brisk",
+      "displayName": "快步走",
+      "demoBpm": 104,
+      "proposedMainBpmRange": [
+        70,
+        124
+      ],
+      "expression": "微笑",
+      "maxAirPx": 0
+    },
+    {
+      "key": "run",
+      "displayName": "跑步",
+      "demoBpm": 146,
+      "proposedMainBpmRange": [
+        125,
+        189
+      ],
+      "expression": "專注",
+      "maxAirPx": 4
+    },
+    {
+      "key": "sprint",
+      "displayName": "全力衝刺",
+      "demoBpm": 196,
+      "proposedMainBpmRange": [
+        190,
+        300
+      ],
+      "expression": "咬牙衝刺",
+      "maxAirPx": 8
+    }
+  ],
+  "frames": [
+    {
+      "index": 0,
+      "x": 0,
+      "y": 0,
+      "beat": 0,
+      "contact": true
+    },
+    {
+      "index": 1,
+      "x": 160,
+      "y": 0,
+      "beat": 0.0625,
+      "contact": false
+    },
+    {
+      "index": 2,
+      "x": 320,
+      "y": 0,
+      "beat": 0.125,
+      "contact": false
+    },
+    {
+      "index": 3,
+      "x": 480,
+      "y": 0,
+      "beat": 0.1875,
+      "contact": false
+    },
+    {
+      "index": 4,
+      "x": 640,
+      "y": 0,
+      "beat": 0.25,
+      "contact": false
+    },
+    {
+      "index": 5,
+      "x": 800,
+      "y": 0,
+      "beat": 0.3125,
+      "contact": false
+    },
+    {
+      "index": 6,
+      "x": 960,
+      "y": 0,
+      "beat": 0.375,
+      "contact": false
+    },
+    {
+      "index": 7,
+      "x": 1120,
+      "y": 0,
+      "beat": 0.4375,
+      "contact": false
+    },
+    {
+      "index": 8,
+      "x": 1280,
+      "y": 0,
+      "beat": 0.5,
+      "contact": false
+    },
+    {
+      "index": 9,
+      "x": 1440,
+      "y": 0,
+      "beat": 0.5625,
+      "contact": false
+    },
+    {
+      "index": 10,
+      "x": 1600,
+      "y": 0,
+      "beat": 0.625,
+      "contact": false
+    },
+    {
+      "index": 11,
+      "x": 1760,
+      "y": 0,
+      "beat": 0.6875,
+      "contact": false
+    },
+    {
+      "index": 12,
+      "x": 1920,
+      "y": 0,
+      "beat": 0.75,
+      "contact": false
+    },
+    {
+      "index": 13,
+      "x": 2080,
+      "y": 0,
+      "beat": 0.8125,
+      "contact": false
+    },
+    {
+      "index": 14,
+      "x": 2240,
+      "y": 0,
+      "beat": 0.875,
+      "contact": false
+    },
+    {
+      "index": 15,
+      "x": 2400,
+      "y": 0,
+      "beat": 0.9375,
+      "contact": false
+    },
+    {
+      "index": 16,
+      "x": 0,
+      "y": 160,
+      "beat": 1,
+      "contact": true
+    },
+    {
+      "index": 17,
+      "x": 160,
+      "y": 160,
+      "beat": 1.0625,
+      "contact": false
+    },
+    {
+      "index": 18,
+      "x": 320,
+      "y": 160,
+      "beat": 1.125,
+      "contact": false
+    },
+    {
+      "index": 19,
+      "x": 480,
+      "y": 160,
+      "beat": 1.1875,
+      "contact": false
+    },
+    {
+      "index": 20,
+      "x": 640,
+      "y": 160,
+      "beat": 1.25,
+      "contact": false
+    },
+    {
+      "index": 21,
+      "x": 800,
+      "y": 160,
+      "beat": 1.3125,
+      "contact": false
+    },
+    {
+      "index": 22,
+      "x": 960,
+      "y": 160,
+      "beat": 1.375,
+      "contact": false
+    },
+    {
+      "index": 23,
+      "x": 1120,
+      "y": 160,
+      "beat": 1.4375,
+      "contact": false
+    },
+    {
+      "index": 24,
+      "x": 1280,
+      "y": 160,
+      "beat": 1.5,
+      "contact": false
+    },
+    {
+      "index": 25,
+      "x": 1440,
+      "y": 160,
+      "beat": 1.5625,
+      "contact": false
+    },
+    {
+      "index": 26,
+      "x": 1600,
+      "y": 160,
+      "beat": 1.625,
+      "contact": false
+    },
+    {
+      "index": 27,
+      "x": 1760,
+      "y": 160,
+      "beat": 1.6875,
+      "contact": false
+    },
+    {
+      "index": 28,
+      "x": 1920,
+      "y": 160,
+      "beat": 1.75,
+      "contact": false
+    },
+    {
+      "index": 29,
+      "x": 2080,
+      "y": 160,
+      "beat": 1.8125,
+      "contact": false
+    },
+    {
+      "index": 30,
+      "x": 2240,
+      "y": 160,
+      "beat": 1.875,
+      "contact": false
+    },
+    {
+      "index": 31,
+      "x": 2400,
+      "y": 160,
+      "beat": 1.9375,
+      "contact": false
+    }
+  ],
+  "sets": [
+    {
+      "id": "01",
+      "gait": "walk",
+      "layers": {
+        "back": "atlas/01/walk/back.png",
+        "body": "atlas/01/walk/body.png",
+        "front": "atlas/01/walk/front.png",
+        "fabric": "atlas/01/walk/fabric.png",
+        "full": "atlas/01/walk/full.png"
+      }
+    },
+    {
+      "id": "01",
+      "gait": "brisk",
+      "layers": {
+        "back": "atlas/01/brisk/back.png",
+        "body": "atlas/01/brisk/body.png",
+        "front": "atlas/01/brisk/front.png",
+        "fabric": "atlas/01/brisk/fabric.png",
+        "full": "atlas/01/brisk/full.png"
+      }
+    },
+    {
+      "id": "01",
+      "gait": "run",
+      "layers": {
+        "back": "atlas/01/run/back.png",
+        "body": "atlas/01/run/body.png",
+        "front": "atlas/01/run/front.png",
+        "fabric": "atlas/01/run/fabric.png",
+        "full": "atlas/01/run/full.png"
+      }
+    },
+    {
+      "id": "01",
+      "gait": "sprint",
+      "layers": {
+        "back": "atlas/01/sprint/back.png",
+        "body": "atlas/01/sprint/body.png",
+        "front": "atlas/01/sprint/front.png",
+        "fabric": "atlas/01/sprint/fabric.png",
+        "full": "atlas/01/sprint/full.png"
+      }
+    },
+    {
+      "id": "02",
+      "gait": "walk",
+      "layers": {
+        "back": "atlas/02/walk/back.png",
+        "body": "atlas/02/walk/body.png",
+        "front": "atlas/02/walk/front.png",
+        "fabric": "atlas/02/walk/fabric.png",
+        "full": "atlas/02/walk/full.png"
+      }
+    },
+    {
+      "id": "02",
+      "gait": "brisk",
+      "layers": {
+        "back": "atlas/02/brisk/back.png",
+        "body": "atlas/02/brisk/body.png",
+        "front": "atlas/02/brisk/front.png",
+        "fabric": "atlas/02/brisk/fabric.png",
+        "full": "atlas/02/brisk/full.png"
+      }
+    },
+    {
+      "id": "02",
+      "gait": "run",
+      "layers": {
+        "back": "atlas/02/run/back.png",
+        "body": "atlas/02/run/body.png",
+        "front": "atlas/02/run/front.png",
+        "fabric": "atlas/02/run/fabric.png",
+        "full": "atlas/02/run/full.png"
+      }
+    },
+    {
+      "id": "02",
+      "gait": "sprint",
+      "layers": {
+        "back": "atlas/02/sprint/back.png",
+        "body": "atlas/02/sprint/body.png",
+        "front": "atlas/02/sprint/front.png",
+        "fabric": "atlas/02/sprint/fabric.png",
+        "full": "atlas/02/sprint/full.png"
+      }
+    },
+    {
+      "id": "03",
+      "gait": "walk",
+      "layers": {
+        "back": "atlas/03/walk/back.png",
+        "body": "atlas/03/walk/body.png",
+        "front": "atlas/03/walk/front.png",
+        "fabric": "atlas/03/walk/fabric.png",
+        "full": "atlas/03/walk/full.png"
+      }
+    },
+    {
+      "id": "03",
+      "gait": "brisk",
+      "layers": {
+        "back": "atlas/03/brisk/back.png",
+        "body": "atlas/03/brisk/body.png",
+        "front": "atlas/03/brisk/front.png",
+        "fabric": "atlas/03/brisk/fabric.png",
+        "full": "atlas/03/brisk/full.png"
+      }
+    },
+    {
+      "id": "03",
+      "gait": "run",
+      "layers": {
+        "back": "atlas/03/run/back.png",
+        "body": "atlas/03/run/body.png",
+        "front": "atlas/03/run/front.png",
+        "fabric": "atlas/03/run/fabric.png",
+        "full": "atlas/03/run/full.png"
+      }
+    },
+    {
+      "id": "03",
+      "gait": "sprint",
+      "layers": {
+        "back": "atlas/03/sprint/back.png",
+        "body": "atlas/03/sprint/body.png",
+        "front": "atlas/03/sprint/front.png",
+        "fabric": "atlas/03/sprint/fabric.png",
+        "full": "atlas/03/sprint/full.png"
+      }
+    },
+    {
+      "id": "04",
+      "gait": "walk",
+      "layers": {
+        "back": "atlas/04/walk/back.png",
+        "body": "atlas/04/walk/body.png",
+        "front": "atlas/04/walk/front.png",
+        "fabric": "atlas/04/walk/fabric.png",
+        "full": "atlas/04/walk/full.png"
+      }
+    },
+    {
+      "id": "04",
+      "gait": "brisk",
+      "layers": {
+        "back": "atlas/04/brisk/back.png",
+        "body": "atlas/04/brisk/body.png",
+        "front": "atlas/04/brisk/front.png",
+        "fabric": "atlas/04/brisk/fabric.png",
+        "full": "atlas/04/brisk/full.png"
+      }
+    },
+    {
+      "id": "04",
+      "gait": "run",
+      "layers": {
+        "back": "atlas/04/run/back.png",
+        "body": "atlas/04/run/body.png",
+        "front": "atlas/04/run/front.png",
+        "fabric": "atlas/04/run/fabric.png",
+        "full": "atlas/04/run/full.png"
+      }
+    },
+    {
+      "id": "04",
+      "gait": "sprint",
+      "layers": {
+        "back": "atlas/04/sprint/back.png",
+        "body": "atlas/04/sprint/body.png",
+        "front": "atlas/04/sprint/front.png",
+        "fabric": "atlas/04/sprint/fabric.png",
+        "full": "atlas/04/sprint/full.png"
+      }
+    },
+    {
+      "id": "05",
+      "gait": "walk",
+      "layers": {
+        "back": "atlas/05/walk/back.png",
+        "body": "atlas/05/walk/body.png",
+        "front": "atlas/05/walk/front.png",
+        "fabric": "atlas/05/walk/fabric.png",
+        "full": "atlas/05/walk/full.png"
+      }
+    },
+    {
+      "id": "05",
+      "gait": "brisk",
+      "layers": {
+        "back": "atlas/05/brisk/back.png",
+        "body": "atlas/05/brisk/body.png",
+        "front": "atlas/05/brisk/front.png",
+        "fabric": "atlas/05/brisk/fabric.png",
+        "full": "atlas/05/brisk/full.png"
+      }
+    },
+    {
+      "id": "05",
+      "gait": "run",
+      "layers": {
+        "back": "atlas/05/run/back.png",
+        "body": "atlas/05/run/body.png",
+        "front": "atlas/05/run/front.png",
+        "fabric": "atlas/05/run/fabric.png",
+        "full": "atlas/05/run/full.png"
+      }
+    },
+    {
+      "id": "05",
+      "gait": "sprint",
+      "layers": {
+        "back": "atlas/05/sprint/back.png",
+        "body": "atlas/05/sprint/body.png",
+        "front": "atlas/05/sprint/front.png",
+        "fabric": "atlas/05/sprint/fabric.png",
+        "full": "atlas/05/sprint/full.png"
+      }
+    },
+    {
+      "id": "06",
+      "gait": "walk",
+      "layers": {
+        "back": "atlas/06/walk/back.png",
+        "body": "atlas/06/walk/body.png",
+        "front": "atlas/06/walk/front.png",
+        "fabric": "atlas/06/walk/fabric.png",
+        "full": "atlas/06/walk/full.png"
+      }
+    },
+    {
+      "id": "06",
+      "gait": "brisk",
+      "layers": {
+        "back": "atlas/06/brisk/back.png",
+        "body": "atlas/06/brisk/body.png",
+        "front": "atlas/06/brisk/front.png",
+        "fabric": "atlas/06/brisk/fabric.png",
+        "full": "atlas/06/brisk/full.png"
+      }
+    },
+    {
+      "id": "06",
+      "gait": "run",
+      "layers": {
+        "back": "atlas/06/run/back.png",
+        "body": "atlas/06/run/body.png",
+        "front": "atlas/06/run/front.png",
+        "fabric": "atlas/06/run/fabric.png",
+        "full": "atlas/06/run/full.png"
+      }
+    },
+    {
+      "id": "06",
+      "gait": "sprint",
+      "layers": {
+        "back": "atlas/06/sprint/back.png",
+        "body": "atlas/06/sprint/body.png",
+        "front": "atlas/06/sprint/front.png",
+        "fabric": "atlas/06/sprint/fabric.png",
+        "full": "atlas/06/sprint/full.png"
+      }
+    }
+  ]
+}
