@@ -1,0 +1,416 @@
+{
+  "formatVersion": 1,
+  "stage": "animation-handoff",
+  "source": {
+    "repository": "sayuyu926/coin-metronome",
+    "commit": "4961b9da45d364d7100a238ebb9f41e4b472eb32",
+    "cat": "assets/cat.webp",
+    "dog": "assets/dog.webp"
+  },
+  "frame": {
+    "width": 128,
+    "height": 96,
+    "columns": 16,
+    "rows": 2,
+    "count": 32,
+    "sheetWidth": 2048,
+    "sheetHeight": 192,
+    "origin": "top-left",
+    "anchor": [
+      64,
+      94
+    ],
+    "bottomPixelY": 93,
+    "baseline": 94,
+    "direction": "right",
+    "wrap": [
+      31,
+      0
+    ],
+    "alpha": [
+      0,
+      255
+    ]
+  },
+  "composite": "full.png",
+  "drawOrderBottomToTop": [
+    "tail.png",
+    "hind.png",
+    "fore.png",
+    "body.png",
+    "head.png",
+    "ears.png"
+  ],
+  "motion": {
+    "beatsPerCycle": 2,
+    "framesPerBeat": 16,
+    "beatOffsetFrames": 2,
+    "lowAndForepawFlat": [
+      2,
+      18
+    ],
+    "high": [
+      10,
+      26
+    ],
+    "formula": "Math.floor(beatPosition) !== previousBeat ? 2 + 16 * (Math.floor(beatPosition) % 2) : (Math.floor(beatPosition * 16) + 2) % 32",
+    "timebase": "Continuous non-negative main beats from the audio clock. At the first rendered sample of each new beat, show the corresponding contact. Keep one previousBeat for the whole pose and change it only after rendering.",
+    "compositePolicy": "Take one pose per draw. Compose all six layers at the same integer source coordinates before scaling. No independent part timers, extra vertical bounce, or interpolated atlas crops."
+  },
+  "idle": {
+    "beatsPerCycle": null,
+    "suggestedDurationSeconds": [
+      3,
+      4
+    ],
+    "closedEyeSit": {
+      "cat": 9,
+      "dog": 19
+    }
+  },
+  "footLabels": {
+    "NF": "near fore",
+    "FF": "far fore",
+    "NH": "near hind",
+    "FH": "far hind"
+  },
+  "frames": [
+    {
+      "index": 0,
+      "x": 0,
+      "y": 0
+    },
+    {
+      "index": 1,
+      "x": 128,
+      "y": 0
+    },
+    {
+      "index": 2,
+      "x": 256,
+      "y": 0
+    },
+    {
+      "index": 3,
+      "x": 384,
+      "y": 0
+    },
+    {
+      "index": 4,
+      "x": 512,
+      "y": 0
+    },
+    {
+      "index": 5,
+      "x": 640,
+      "y": 0
+    },
+    {
+      "index": 6,
+      "x": 768,
+      "y": 0
+    },
+    {
+      "index": 7,
+      "x": 896,
+      "y": 0
+    },
+    {
+      "index": 8,
+      "x": 1024,
+      "y": 0
+    },
+    {
+      "index": 9,
+      "x": 1152,
+      "y": 0
+    },
+    {
+      "index": 10,
+      "x": 1280,
+      "y": 0
+    },
+    {
+      "index": 11,
+      "x": 1408,
+      "y": 0
+    },
+    {
+      "index": 12,
+      "x": 1536,
+      "y": 0
+    },
+    {
+      "index": 13,
+      "x": 1664,
+      "y": 0
+    },
+    {
+      "index": 14,
+      "x": 1792,
+      "y": 0
+    },
+    {
+      "index": 15,
+      "x": 1920,
+      "y": 0
+    },
+    {
+      "index": 16,
+      "x": 0,
+      "y": 96
+    },
+    {
+      "index": 17,
+      "x": 128,
+      "y": 96
+    },
+    {
+      "index": 18,
+      "x": 256,
+      "y": 96
+    },
+    {
+      "index": 19,
+      "x": 384,
+      "y": 96
+    },
+    {
+      "index": 20,
+      "x": 512,
+      "y": 96
+    },
+    {
+      "index": 21,
+      "x": 640,
+      "y": 96
+    },
+    {
+      "index": 22,
+      "x": 768,
+      "y": 96
+    },
+    {
+      "index": 23,
+      "x": 896,
+      "y": 96
+    },
+    {
+      "index": 24,
+      "x": 1024,
+      "y": 96
+    },
+    {
+      "index": 25,
+      "x": 1152,
+      "y": 96
+    },
+    {
+      "index": 26,
+      "x": 1280,
+      "y": 96
+    },
+    {
+      "index": 27,
+      "x": 1408,
+      "y": 96
+    },
+    {
+      "index": 28,
+      "x": 1536,
+      "y": 96
+    },
+    {
+      "index": 29,
+      "x": 1664,
+      "y": 96
+    },
+    {
+      "index": 30,
+      "x": 1792,
+      "y": 96
+    },
+    {
+      "index": 31,
+      "x": 1920,
+      "y": 96
+    }
+  ],
+  "actions": {
+    "cat/walk": {
+      "folder": "sheets/cat/walk/",
+      "type": "motion",
+      "firstContact": {
+        "NF": [
+          2
+        ],
+        "FF": [
+          18
+        ],
+        "NH": [
+          26
+        ],
+        "FH": [
+          10
+        ]
+      }
+    },
+    "cat/brisk": {
+      "folder": "sheets/cat/brisk/",
+      "type": "motion",
+      "firstContact": {
+        "NF": [
+          2
+        ],
+        "FF": [
+          18
+        ],
+        "NH": [
+          24
+        ],
+        "FH": [
+          8
+        ]
+      }
+    },
+    "cat/run": {
+      "folder": "sheets/cat/run/",
+      "type": "motion",
+      "firstContact": {
+        "NF": [
+          2
+        ],
+        "FF": [
+          18
+        ],
+        "NH": [
+          18
+        ],
+        "FH": [
+          2
+        ]
+      }
+    },
+    "cat/sprint": {
+      "folder": "sheets/cat/sprint/",
+      "type": "motion",
+      "firstContact": {
+        "NF": [
+          2,
+          18
+        ],
+        "FF": [
+          0,
+          16
+        ],
+        "NH": [
+          5,
+          21
+        ],
+        "FH": [
+          7,
+          23
+        ]
+      }
+    },
+    "cat/sit": {
+      "folder": "sheets/cat/sit/",
+      "type": "idle"
+    },
+    "cat/sleep": {
+      "folder": "sheets/cat/sleep/",
+      "type": "idle"
+    },
+    "dog/walk": {
+      "folder": "sheets/dog/walk/",
+      "type": "motion",
+      "firstContact": {
+        "NF": [
+          2
+        ],
+        "FF": [
+          18
+        ],
+        "NH": [
+          27
+        ],
+        "FH": [
+          11
+        ]
+      }
+    },
+    "dog/brisk": {
+      "folder": "sheets/dog/brisk/",
+      "type": "motion",
+      "firstContact": {
+        "NF": [
+          2
+        ],
+        "FF": [
+          18
+        ],
+        "NH": [
+          23
+        ],
+        "FH": [
+          7
+        ]
+      }
+    },
+    "dog/run": {
+      "folder": "sheets/dog/run/",
+      "type": "motion",
+      "firstContact": {
+        "NF": [
+          2
+        ],
+        "FF": [
+          18
+        ],
+        "NH": [
+          19
+        ],
+        "FH": [
+          3
+        ]
+      }
+    },
+    "dog/sprint": {
+      "folder": "sheets/dog/sprint/",
+      "type": "motion",
+      "firstContact": {
+        "NF": [
+          2,
+          18
+        ],
+        "FF": [
+          0,
+          16
+        ],
+        "NH": [
+          5,
+          21
+        ],
+        "FH": [
+          7,
+          23
+        ]
+      }
+    },
+    "dog/sit": {
+      "folder": "sheets/dog/sit/",
+      "type": "idle"
+    },
+    "dog/sleep": {
+      "folder": "sheets/dog/sleep/",
+      "type": "idle"
+    }
+  },
+  "revision": "companion-motion-v1",
+  "tests": [
+    "checks/pixel-report.json",
+    "checks/joints.json",
+    "checks/playback.json",
+    "checks/footfalls.json"
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "engine": "@napi-rs/canvas 0.1.100",
+  "units": "sprite pixels",
+  "scales": [
+    1,
+    1.5,
+    2
+  ],
+  "bpms": [
+    20,
+    70,
+    120,
+    190,
+    300
+  ],
+  "rates": [
+    30,
+    60
+  ],
+  "order": [
+    "tail",
+    "hind",
+    "fore",
+    "body",
+    "head",
+    "ears"
+  ],
+  "conditions": "Nearest neighbour, integer origin, single shared frame index. Simulation only.",
+  "perScale": [
+    {
+      "scale": 1,
+      "frames": 384,
+      "comparisons": 4718592,
+      "differingPixels": 0,
+      "differingFrames": 0,
+      "partialAlpha": 0
+    },
+    {
+      "scale": 1.5,
+      "frames": 384,
+      "comparisons": 10616832,
+      "differingPixels": 0,
+      "differingFrames": 0,
+      "partialAlpha": 0
+    },
+    {
+      "scale": 2,
+      "frames": 384,
+      "comparisons": 18874368,
+      "differingPixels": 0,
+      "differingFrames": 0,
+      "partialAlpha": 0
+    }
+  ],
+  "timelines": [
+    {
+      "bpm": 20,
+      "fps": 30,
+      "drawTicks": 1350,
+      "petFrames": 2700,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 0,
+      "seamCrossings": 7,
+      "consecutive31to00": 7,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 20,
+      "fps": 60,
+      "drawTicks": 2700,
+      "petFrames": 5400,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 0,
+      "seamCrossings": 7,
+      "consecutive31to00": 7,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 70,
+      "fps": 30,
+      "drawTicks": 386,
+      "petFrames": 772,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 28.571,
+      "seamCrossings": 7,
+      "consecutive31to00": 7,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 70,
+      "fps": 60,
+      "drawTicks": 772,
+      "petFrames": 1544,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 14.286,
+      "seamCrossings": 7,
+      "consecutive31to00": 7,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 120,
+      "fps": 30,
+      "drawTicks": 225,
+      "petFrames": 450,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 0,
+      "seamCrossings": 7,
+      "consecutive31to00": 7,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 120,
+      "fps": 60,
+      "drawTicks": 450,
+      "petFrames": 900,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 0,
+      "seamCrossings": 7,
+      "consecutive31to00": 7,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 190,
+      "fps": 30,
+      "drawTicks": 143,
+      "petFrames": 286,
+      "beats": 15,
+      "phaseOnlyMisses": 5,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 28.07,
+      "seamCrossings": 7,
+      "consecutive31to00": 3,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 190,
+      "fps": 60,
+      "drawTicks": 285,
+      "petFrames": 570,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 12.281,
+      "seamCrossings": 7,
+      "consecutive31to00": 7,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 300,
+      "fps": 30,
+      "drawTicks": 90,
+      "petFrames": 180,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 0,
+      "seamCrossings": 7,
+      "consecutive31to00": 0,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    },
+    {
+      "bpm": 300,
+      "fps": 60,
+      "drawTicks": 180,
+      "petFrames": 360,
+      "beats": 15,
+      "phaseOnlyMisses": 0,
+      "firstDisplayMisses": 0,
+      "maxFirstDisplayDelayMs": 0,
+      "seamCrossings": 7,
+      "consecutive31to00": 7,
+      "midBeatGaitChanges": 6,
+      "frameMismatches": 0
+    }
+  ],
+  "failures": [],
+  "summary": {
+    "drawTicks": 6581,
+    "beats": 150,
+    "petFrames": 13162,
+    "phaseOnlyMisses": 5,
+    "firstDisplayMisses": 0,
+    "seamCrossings": 70,
+    "consecutive31to00": 59,
+    "midBeatGaitChanges": 60,
+    "frameMismatches": 0,
+    "frames": 1152,
+    "differingPixels": 0,
+    "comparisons": 34209792,
+    "partialAlpha": 0
+  },
+  "ok": true
+}
