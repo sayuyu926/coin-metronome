@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta charset="utf-8">
+<title>角色與同伴動畫試看</title>
+<meta name="claude:search" content="Animation review page for a pixel-art metronome, in Traditional Chinese. Six characters and two companions, a tabby cat and a border collie, walk, hurry, run and sprint through the game's scenery, or rest. Play, slow down, step through 32 frames, compare with the old version, view layers, and note problem frames. Also: sprite sheet viewer, walk cycle preview.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Cubic;src:url(cubic11.woff2) format("woff2");font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#e6dcc6,#10132b);--panel:light-dark(#fbf5e6,#1b2044);--ink:light-dark(#2c2036,#f4ecd8);--mute:light-dark(#665670,#b9b6d6);--edge:light-dark(#4a3444,#070920);--rule:light-dark(#dccfb1,#343a68);--btn:light-dark(#fffdf6,#2d3466);--lo:light-dark(#d9cbad,#1c2147);--gold:#f2b93b;--goldlo:#b9761f;--on:#2c1a12;--act:light-dark(#8f2f3c,#f2b93b);--check:light-dark(#8fb5a4,#3d5a63)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,button,select,.px{font-family:Cubic,"PingFang TC","Microsoft JhengHei",sans-serif;font-weight:400}
+h1{font-size:24px;margin:0}h2{font-size:20px;margin:0 0 10px}p{margin:0}
+button,select,input{font-size:16px;color:inherit;min-height:44px;border:2px solid var(--edge);border-radius:0}
+button{background:var(--btn);padding:4px 13px 6px;box-shadow:inset 0 -4px var(--lo);cursor:pointer;touch-action:manipulation}
+button[aria-pressed=true],.y{background:var(--gold);color:var(--on);box-shadow:inset 0 -4px var(--goldlo)}
+select,input[type=text]{background:var(--btn);padding:0 10px;width:100%}
+:focus-visible{outline:3px solid var(--act);outline-offset:2px}
+input[type=range]{width:100%;border:0;accent-color:#c77f25;margin:0;display:block}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.small{font-size:14.5px;color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:8px 18px;align-items:center;justify-content:space-between;padding:10px 16px}
+#who{flex:1 0 100%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}#who button{padding:0 2px 6px;font-size:15px;overflow:hidden}#who i{display:block;height:58px;background:no-repeat calc(50% + 448px) 2px/1280px 128px;image-rendering:pixelated}
+@media(max-width:560px){#who{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#stage{position:relative;height:clamp(300px,46vh,430px);background:#22306a;overflow:hidden;border-block:2px solid var(--edge);line-height:0}
+#scene{display:block;position:absolute;left:0;bottom:0;image-rendering:pixelated}
+#tag{position:absolute;left:12px;top:10px;line-height:1.35;background:#12142fe6;color:#fdf3da;border:2px solid #070920;padding:5px 11px;font-size:17px}
+.deck{background:var(--panel);border-bottom:2px solid var(--edge);padding:14px 16px 16px}
+.in{max-width:1180px;margin:auto;display:grid;gap:12px}
+.set{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.set button{padding-inline:4px}
+#track{position:relative}#marks{position:relative;height:24px;font-size:14px;color:var(--mute)}#marks span{position:absolute;white-space:nowrap;margin-left:-7px}@media(max-width:480px){#marks{font-size:13px}#marks span:last-child{left:54%!important}}
+</style>
+<header><h1>角色與同伴動畫試看</h1><div class="row" id="pet" role="group" aria-label="同伴"><button data-v="cat">虎斑貓</button><button data-v="dog">邊牧</button><button data-v="none">自己走</button></div><div id="who" role="group" aria-label="角色"></div></header>
+<div id="stage"><canvas id="scene" role="img" aria-label="角色在場景裡跟著節拍前進"></canvas><div id="tag" class="px" aria-hidden="true"></div></div>
+<section class="deck" aria-label="播放"><div class="in">
+<div class="set" id="gait" role="group" aria-label="步態"><button data-v="64">走路</button><button data-v="104">快步走</button><button data-v="146">跑步</button><button data-v="196">衝刺</button><button data-v="rest">待機</button></div>
+<div class="row" id="hop" role="group" aria-label="強拍動作"><button data-v="0">每拍踩地</button><button data-v="1">強拍跳躍</button><span class="small">強拍跳躍是現在遊戲的做法：強拍時人在空中吃金幣，腳不會踩到地。</span></div>
+<div class="row"><button id="play" class="y" style="min-width:92px">暫停</button><button id="prev" aria-label="上一格">◀ 一格</button><button id="next" aria-label="下一格">一格 ▶</button><span class="row" id="rate" role="group" aria-label="播放速度"><button data-v="1">原速</button><button data-v=".5">0.5 倍</button><button data-v=".25">0.25 倍</button></span><button id="sound" aria-pressed="false">節拍聲</button><button id="old" aria-pressed="false">換成原版</button></div>
+<div id="track"><input type="range" id="frame" min="0" max="31" step="1" aria-label="動作格"><div id="marks"><span style="left:6.5%">▲ 第 2 格，第一腳對拍</span><span style="left:58%">▲ 第 18 格，第二腳對拍</span></div></div>
+<label>速度 <b id="bpmv" class="px"></b><input type="range" id="bpm" min="20" max="300" step="1"></label>
+<div class="row"><button id="ramp" aria-pressed="false">自動變速測試</button><span class="small">每 4 拍換一種步態：走路 → 快步走 → 跑步 → 衝刺 → 走路</span></div>
+</div></section>
+<style>
+#views,#pviews{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}#pviews{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:18px}
+figure{margin:0;border:2px solid var(--edge);background:var(--panel)}figure canvas{display:block;width:100%;image-rendering:pixelated;background:var(--check)}
+[data-ground=light] figure canvas{background:#f6f2e6}[data-ground=dark] figure canvas{background:#15182e}
+figcaption{padding:7px 10px 9px;line-height:1.4}.band{padding:22px 16px}
+#layers,#plays,#ground{margin:12px 0 0}
+@media(max-width:700px){#views{grid-template-columns:repeat(2,minmax(0,1fr))}#pviews{gap:8px}figcaption{padding-inline:7px;font-size:15px}}
+</style>
+<section class="band"><div class="in"><div><h2>同一格放大比較</h2>
+<div id="views"><figure><canvas id="v0" width="360" height="444"></canvas><figcaption>角色完成圖</figcaption></figure><figure><canvas id="v1" width="360" height="444"></canvas><figcaption>角色分層疊合</figcaption></figure><figure><canvas id="v2" width="360" height="444"></canvas><figcaption>衣服布料</figcaption></figure><figure><canvas id="v3" width="360" height="444"></canvas><figcaption>角色原版</figcaption></figure></div>
+<div class="row" id="layers" role="group" aria-label="角色圖層"><span>角色圖層：</span><button data-v="back">後片</button><button data-v="body">身體</button><button data-v="front">前片</button></div>
+<div id="pviews"><figure><canvas id="p0" width="384" height="312"></canvas><figcaption>同伴完成圖</figcaption></figure><figure><canvas id="p1" width="384" height="312"></canvas><figcaption>同伴六層疊合</figcaption></figure><figure><canvas id="p2" width="384" height="312"></canvas><figcaption>同伴原版</figcaption></figure></div>
+<div class="row" id="plays" role="group" aria-label="同伴圖層"><span>同伴圖層：</span><button data-v="tail">尾巴</button><button data-v="hind">後腳</button><button data-v="fore">前腳</button><button data-v="body">身體</button><button data-v="head">頭</button><button data-v="ears">耳朵</button></div>
+<div class="row" id="ground" role="group" aria-label="底色"><span>底色：</span><button data-v="mint">綠</button><button data-v="light">亮</button><button data-v="dark">暗</button><button data-v="grid">格紋</button></div></div></div></section>
+<style>
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px}@media(max-width:800px){.two{grid-template-columns:minmax(0,1fr)}}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#list{list-style:none;margin:12px 0;padding:0}#list li{display:flex;gap:8px;align-items:center;border-top:1px solid var(--rule);padding:6px 0}#list span{flex:1;overflow-wrap:anywhere}
+#out{width:100%;min-height:90px;font:15px/1.5 inherit;background:var(--btn);color:inherit;border:2px solid var(--edge);padding:8px;margin-top:8px}
+</style>
+<section class="deck" style="border-top:2px solid var(--edge)"><div class="in two">
+<div><h2>記下有問題的格</h2><p class="small">先暫停並調到那一格，寫下看到的問題。紀錄只存在這台裝置，複製後可以貼給 ChatGPT 修圖。</p>
+<div class="row" style="margin-top:10px;flex-wrap:nowrap"><input type="text" id="memo" maxlength="120" aria-label="看到的問題" placeholder="例如：手穿過裙子"><button id="add" class="y" style="flex:none">記下</button></div>
+<ul id="list"></ul><div class="row"><button id="copy" hidden>複製全部紀錄</button><span id="msg" class="small" role="status"></span></div><textarea id="out" readonly hidden aria-label="紀錄文字"></textarea></div>
+<div><h2>場景設定</h2><div class="opts">
+<label>場景<select id="place"><option value="river">河邊</option><option value="town">中世紀街道</option><option value="forest">樹林</option></select></label>
+<label>時間<select id="hour"><option value="10">白天</option><option value="6.2">清晨</option><option value="17.9">黃昏</option><option value="21.5">夜晚</option></select></label>
+<label>節奏<select id="meter"><option value="44">4/4 拍</option><option value="44s">4/4 拍，每拍兩下</option><option value="44r">4/4 拍，第 3 拍休止</option><option value="68">6/8 拍</option></select></label>
+<label>收集<select id="items"><option value="coin">金幣</option><option value="note">音符</option></select></label>
+<label>待機姿勢<select id="idle"><option value="sit">坐著</option><option value="sleep">趴睡</option></select></label>
+</div><p class="small" style="margin-top:12px">這是獨立的試看版，公測版和內測版都沒有更動。六位角色走路和快步走的身體起伏、星星學徒的裙子顏色、旅行家手邊的紅點都修過；貓狗是原圖。場景取自公測版 0.1.7，沒有內測版 0.2.1 的音符收取特效。</p></div>
+</div></section>
+<script src="scene.js"></script><script src="trial.js"></script></body></html>
